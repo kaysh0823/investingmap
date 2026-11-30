@@ -35,6 +35,7 @@
 .supply-axis { fill: currentColor; font-size: 11px; }
 .supply-zero { stroke: currentColor; stroke-dasharray: 4 4; opacity: .65; }
 .supply-point { cursor: pointer; }
+.supply-point.supply-muted { opacity: .22; }
 .supply-point circle { stroke: var(--surface, #161b22); }
 .supply-point:hover circle, .supply-point:focus circle, .supply-focused circle {
   stroke: var(--text, #e6edf3);

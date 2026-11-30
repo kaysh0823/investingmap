@@ -54,29 +54,43 @@ for (const file of ['semiconductor/korea_semiconductor_front_map.html', 'bio/kor
   const { document } = parseHTML(read(file));
   assert.equal(document.getElementById('tab-btn-momentum').nextElementSibling.id, 'tab-btn-supply-matrix');
   assert.ok(document.querySelector('#tab-supply-matrix #supply-matrix-root'));
+  assert.ok(document.querySelector('script[src*="map_tab_search.js"]'));
 }
-const { document } = parseHTML('<div id="supply-matrix-root"></div>');
+const { document, Event } = parseHTML('<html><head></head><body><div id="supply-matrix-root"></div></body></html>');
 const container = document.getElementById('supply-matrix-root');
 const window = { location: { search: '' } };
 let fetches = 0;
-vm.runInNewContext(read('js/map_supply_matrix.js'), {
-  document, window, URLSearchParams,
+const context = vm.createContext({
+  document, window, URLSearchParams, clearTimeout, setTimeout,
   async fetch(url) {
     assert.equal(url, '/api/supply_matrix?codes=005930');
     fetches += 1;
     return Response.json({ asOf: dates[0], totals: { '005930': { 5: expected[5] } } });
   },
 });
+vm.runInContext(read('js/map_tab_search.js'), context);
+vm.runInContext(read('js/map_supply_matrix.js'), context);
 window.InvestingMapSupplyMatrix.render({
-  container, companies: [{ ticker: '005930', mcapWon: 10000 }], lang: 'ko',
+  container, companies: [{ ticker: '005930', name: '삼성전자', mcapWon: 10000 }], lang: 'ko',
 });
 await new Promise((resolve) => setImmediate(resolve));
 assert.match(container.querySelector('.supply-status').textContent, /1\/1/);
 assert.match(container.querySelector('.supply-status').textContent, /시장 대비 RS/);
+const searchInput = container.querySelector('.im-tab-search input');
+const searchStatus = container.querySelector('.im-tab-search-status');
+for (const query of ['삼성', '005930', '999999']) {
+  searchInput.value = query;
+  searchInput.dispatchEvent(new Event('compositionend'));
+  assert.equal(searchStatus.textContent, query === '999999' ? '일치 없음' : '1개 일치');
+}
+searchInput.value = '005930';
+searchInput.dispatchEvent(new Event('compositionend'));
 assert.deepEqual([...container.querySelectorAll('.supply-filters button')].map((button) => button.textContent),
   ['5일', '10일', '20일', '50일']);
 container.querySelector('button[data-days="50"]').onclick();
 assert.equal(container.querySelector('button[data-days="50"]').getAttribute('aria-pressed'), 'true');
 assert.match(container.querySelector('.supply-status').textContent, /종목이 없습니다/);
+assert.equal(searchInput.value, '005930');
+assert.equal(searchStatus.textContent, '차트에 표시되지 않는 종목');
 assert.equal(fetches, 1);
 console.log('verify_supply_matrix OK');
