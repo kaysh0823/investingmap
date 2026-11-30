@@ -25,6 +25,7 @@
   let data;
   let pending;
   let failed = false;
+  let search;
 
   function ratios(flow, mcap) {
     if (!flow || !Number.isFinite(mcap) || mcap <= 0) return null;
@@ -98,6 +99,7 @@
       occupied.push({ left, right, top });
       return true;
     }).append('text').attr('x', 9).attr('dy', '0.32em').text((item) => item.name);
+    nodes.classed('supply-muted', (item) => item.muted);
     nodes.filter((item) => item.focused).classed('supply-focused', true).raise();
   }
 
@@ -107,6 +109,8 @@
     const filters = container.querySelector('.supply-filters');
     const root = container.querySelector('.supply-chart');
     const status = container.querySelector('.supply-status');
+    search?.setLang(lang);
+    const query = search?.getQuery().trim() || '';
     filters.setAttribute('aria-label', labels.period);
     filters.querySelectorAll('button').forEach((button) => {
       button.textContent = button.dataset.days + labels.days;
@@ -116,6 +120,7 @@
     root.replaceChildren();
     root.hidden = true;
     if (!data) {
+      search?.setStatus(0, { query: '' });
       status.textContent = failed ? labels.error + ' ' : labels.loading;
       if (failed) {
         const retry = document.createElement('button');
@@ -127,14 +132,23 @@
       return;
     }
     const focused = new URLSearchParams(global.location.search).get('ticker');
+    const searchLib = global.InvestingMapTabSearch;
     const items = companies.flatMap((company) => {
       const point = ratios(data.totals[company.ticker]?.[selected], company.mcapWon);
       if (!point) return [];
+      const matched = query && searchLib.matches(company, query);
       return [{
-        ...point, company, focused: company.ticker === focused,
+        ...point, company, focused: query ? Boolean(matched) : company.ticker === focused,
+        muted: Boolean(query && !matched),
         name: (lang === 'en' && company.nameEn) || company.name || company.nameKo || company.ticker,
       }];
     });
+    if (query) {
+      const hits = searchLib.classifyChartHits(companies, new Set(items.map((item) => item.company.ticker)), query);
+      search.setStatus(hits.chartHits.length, { query, notOnChart: !hits.chartHits.length && hits.nameOnlyHits.length > 0 });
+    } else {
+      search?.setStatus(0, { query });
+    }
     status.textContent = items.length ? `${labels.asOf} ${data.asOf} · ${items.length}/${new Set(companies.map((company) => company.ticker).filter(Boolean)).size} · ${labels.rsLegend}` : labels.empty;
     root.hidden = !items.length;
     if (items.length && global.d3) drawChart(root, items, labels, onSelect);
@@ -144,8 +158,19 @@
     options = next;
     const { container, companies } = next;
     if (!container.querySelector('.supply-chart')) {
-      container.innerHTML = '<div class="supply-filters" role="group"></div>' +
+      container.innerHTML = '<div class="im-tab-search-row supply-toolbar"><div class="supply-filters" role="group"></div></div>' +
         '<p class="supply-status" role="status"></p><div class="supply-chart" hidden></div>';
+      const searchLib = global.InvestingMapTabSearch;
+      search = searchLib?.create({
+        container: container.querySelector('.supply-toolbar'),
+        lang: next.lang,
+        onQuery: paint,
+        onEnter: (query) => {
+          if (!query.trim()) return;
+          const hits = container.querySelectorAll('.supply-focused:not(.supply-muted)');
+          if (hits.length === 1) searchLib.scrollIntoViewIfNeeded(hits[0]);
+        },
+      });
       const filters = container.querySelector('.supply-filters');
       for (const days of periods) {
         const button = document.createElement('button');
