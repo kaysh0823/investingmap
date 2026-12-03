@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import { parseHTML } from 'linkedom';
-import { aggregateSupply, onRequestGet } from '../functions/api/supply_matrix.js';
+import { aggregateSupply, onRequestGet, resolveSupplyWindows } from '../functions/api/supply_matrix.js';
 import { SUPPLY_FOREIGN_CODE, SUPPLY_INSTITUTION_CODE } from '../functions/lib/supply_investor_codes.mjs';
 
 const dates = Array.from({ length: 50 }, (_, i) => new Date(Date.UTC(2026, 10, 20 - i)).toISOString().slice(0, 10));
@@ -17,6 +17,15 @@ assert.deepEqual(aggregateSupply(rows, dates), { '005930': expected });
 assert.deepEqual(aggregateSupply(rows.filter((_, i) => i !== 11), dates), { '005930': { 5: expected[5] } });
 assert.deepEqual(aggregateSupply(rows.map((row, i) => i < 10 ? { ...row, net_val: '0' } : row), dates)['005930'][5],
   { institution: 0, foreign: 0 });
+
+const fallback = resolveSupplyWindows(rows.filter((_, i) => i !== 1), dates);
+assert.equal(fallback.asOf, dates[0]);
+assert.deepEqual(fallback.windowAsOf, { 5: dates[1], 10: dates[1], 20: dates[1] });
+assert.deepEqual(fallback.totals['005930'][5], expected[5]);
+assert.equal(fallback.totals['005930'][50], undefined);
+const isolatedGap = resolveSupplyWindows(rows.filter((_, i) => i !== 11), dates);
+assert.equal(isolatedGap.windowAsOf[5], dates[0]);
+assert.equal(isolatedGap.windowAsOf[10], dates[6]);
 
 const request = (codes) => new Request('https://example.test/api/supply_matrix?codes=' + codes);
 assert.equal((await onRequestGet({ request: request('invalid'), env: {} })).status, 400);
@@ -44,13 +53,17 @@ try {
     env: { SUPABASE_URL: 'https://db.example.test', SUPABASE_ANON_KEY: 'test' },
   });
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { asOf: dates[0], totals: { '005930': expected } });
+  assert.deepEqual(await response.json(), {
+    asOf: dates[0],
+    windowAsOf: Object.fromEntries([5, 10, 20, 50].map((days) => [days, dates[0]])),
+    totals: { '005930': expected },
+  });
 } finally {
   globalThis.fetch = originalFetch;
 }
 
 const read = (file) => fs.readFileSync(new URL('../' + file, import.meta.url), 'utf8');
-for (const file of ['semiconductor/korea_semiconductor_front_map.html', 'bio/korea_bio_map.html']) {
+for (const file of ['semiconductor/korea_semiconductor_back_map.html', 'semiconductor/korea_semiconductor_front_map.html', 'bio/korea_bio_map.html']) {
   const { document } = parseHTML(read(file));
   assert.equal(document.getElementById('tab-btn-momentum').nextElementSibling.id, 'tab-btn-supply-matrix');
   assert.ok(document.querySelector('#tab-supply-matrix #supply-matrix-root'));
@@ -65,7 +78,7 @@ const context = vm.createContext({
   async fetch(url) {
     assert.equal(url, '/api/supply_matrix?codes=005930');
     fetches += 1;
-    return Response.json({ asOf: dates[0], totals: { '005930': { 5: expected[5] } } });
+    return Response.json({ asOf: dates[0], windowAsOf: { 5: dates[1] }, totals: { '005930': { 5: expected[5] } } });
   },
 });
 vm.runInContext(read('js/map_tab_search.js'), context);
@@ -75,6 +88,7 @@ window.InvestingMapSupplyMatrix.render({
 });
 await new Promise((resolve) => setImmediate(resolve));
 assert.match(container.querySelector('.supply-status').textContent, /1\/1/);
+assert.ok(container.querySelector('.supply-status').textContent.includes(dates[1]));
 assert.match(container.querySelector('.supply-status').textContent, /시장 대비 RS/);
 const searchInput = container.querySelector('.im-tab-search input');
 const searchStatus = container.querySelector('.im-tab-search-status');

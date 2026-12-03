@@ -10,6 +10,8 @@ import fs from 'fs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
+import { assetVersion } from './asset_versions.mjs';
+
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(repo, 'dist');
 
@@ -86,6 +88,16 @@ for (const d of rootDirs) {
     continue;
   }
   fs.cpSync(src, join(out, d), { recursive: true });
+}
+
+const supplyVersion = assetVersion('js/map_supply_matrix.js');
+for (const dir of rootDirs.filter((name) => !ALWAYS_DIRS.includes(name))) {
+  for (const name of fs.readdirSync(join(out, dir)).filter(isKoreaMapHtml)) {
+    const file = join(out, dir, name);
+    const before = fs.readFileSync(file, 'utf8');
+    const after = before.replace(/(map_supply_matrix\.js\?v=)[\w.-]+/g, '$1' + supplyVersion);
+    if (after !== before) fs.writeFileSync(file, after);
+  }
 }
 
 console.log('OK pages build -> dist/');

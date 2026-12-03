@@ -42,7 +42,24 @@
     })).then((parts) => {
       const asOf = parts[0]?.asOf || null;
       if (parts.some((part) => part.asOf !== asOf)) throw new Error('Supply dates changed');
-      return { asOf, totals: Object.assign({}, ...parts.map((part) => part.totals)) };
+      const windowAsOf = {};
+      const totals = {};
+      for (const days of periods) {
+        const candidates = parts.filter((part) =>
+          Object.values(part.totals).some((windows) => windows[days]));
+        const dateFor = (part) => part.windowAsOf?.[days] || part.asOf;
+        const latest = candidates.map(dateFor).sort().at(-1);
+        if (!latest) continue;
+        windowAsOf[days] = latest;
+        for (const part of candidates.filter((part) => dateFor(part) === latest)) {
+          for (const [ticker, windows] of Object.entries(part.totals)) {
+            if (!windows[days]) continue;
+            totals[ticker] ??= {};
+            totals[ticker][days] = windows[days];
+          }
+        }
+      }
+      return { asOf, windowAsOf, totals };
     });
   }
 
@@ -149,7 +166,7 @@
     } else {
       search?.setStatus(0, { query });
     }
-    status.textContent = items.length ? `${labels.asOf} ${data.asOf} · ${items.length}/${new Set(companies.map((company) => company.ticker).filter(Boolean)).size} · ${labels.rsLegend}` : labels.empty;
+    status.textContent = items.length ? `${labels.asOf} ${data.windowAsOf[selected]} · ${items.length}/${new Set(companies.map((company) => company.ticker).filter(Boolean)).size} · ${labels.rsLegend}` : labels.empty;
     root.hidden = !items.length;
     if (items.length && global.d3) drawChart(root, items, labels, onSelect);
   }

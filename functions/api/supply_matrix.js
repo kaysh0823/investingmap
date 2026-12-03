@@ -4,6 +4,7 @@ import { fetchSupplySessions } from '../lib/supply_sessions.mjs';
 
 const WINDOWS = [5, 10, 20, 50];
 const TABLE = 'stock_investor_net';
+const LOOKBACK = 10;
 
 export function aggregateSupply(rows, dates) {
   const byTicker = new Map();
@@ -29,6 +30,25 @@ export function aggregateSupply(rows, dates) {
   return totals;
 }
 
+export function resolveSupplyWindows(rows, dates) {
+  const totals = {};
+  const windowAsOf = {};
+  for (let offset = 0; offset <= LOOKBACK && offset + WINDOWS[0] <= dates.length; offset++) {
+    const candidate = aggregateSupply(rows, dates.slice(offset, offset + WINDOWS.at(-1)));
+    for (const days of WINDOWS) {
+      if (windowAsOf[days]) continue;
+      for (const [ticker, windows] of Object.entries(candidate)) {
+        if (!windows[days]) continue;
+        windowAsOf[days] = dates[offset];
+        totals[ticker] ??= {};
+        totals[ticker][days] = windows[days];
+      }
+    }
+    if (WINDOWS.every((days) => windowAsOf[days])) break;
+  }
+  return { asOf: dates[0] || null, windowAsOf, totals };
+}
+
 export async function onRequestGet({ request, env }) {
   const tickers = [...new Set((new URL(request.url).searchParams.get('codes') || '').split(','))];
   if (tickers.length > 50 || tickers.some((ticker) => !/^[A-Z0-9]{6}$/.test(ticker))) {
@@ -37,8 +57,8 @@ export async function onRequestGet({ request, env }) {
   const config = getSupabaseConfig(env);
   if (!config) return Response.json({ error: 'data_unavailable' }, { status: 503 });
   try {
-    // Anchor every sector to the same 50 published KRX sessions.
-    const dates = await fetchSupplySessions(config, 50);
+    // Include prior sessions so a missing daily report can move the window back intact.
+    const dates = await fetchSupplySessions(config, WINDOWS.at(-1) + LOOKBACK);
     const batches = [];
     for (let i = 0; i < tickers.length; i += 10) batches.push(tickers.slice(i, i + 10));
     const rows = dates.length ? (await Promise.all(batches.map((batch) =>
@@ -47,7 +67,7 @@ export async function onRequestGet({ request, env }) {
         `&invst_tp_cd=in.(${SUPPLY_INSTITUTION_CODE},${SUPPLY_FOREIGN_CODE})` +
         '&order=ticker,trade_date,invst_tp_cd', { paginate: true, pageSize: 500 })
     ))).flat() : [];
-    return Response.json({ asOf: dates[0] || null, totals: aggregateSupply(rows, dates) }, {
+    return Response.json(resolveSupplyWindows(rows, dates), {
       headers: { 'Cache-Control': 'public, max-age=300' },
     });
   } catch {
