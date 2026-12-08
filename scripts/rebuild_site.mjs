@@ -40,7 +40,6 @@ run('node build_korea_robot_map.mjs', 'rebuild robot map');
 run('node build_korea_bigchip_map.mjs', 'build chip leaders map');
 run('node build_korea_software_map.mjs', 'build IT & software map');
 run('node build_korea_holdings_map.mjs', 'build holdings map');
-run('node scripts/patch_holdings_type_badge.mjs', 'holdings type-map badge');
 run('node build_korea_telecom_map.mjs', 'build telecom map');
 run('node build_korea_chemical_map.mjs', 'build chemical map');
 run('node build_korea_travel_map.mjs', 'build travel map');
@@ -123,7 +122,7 @@ run('node scripts/apply_finance_04g_chain_reclass.mjs', 'finance §0-4G finance/
 run('node scripts/apply_sgc_energy_005090_move.mjs', '005090 SGC에너지 chemical→powergrid 유틸리티');
 run('node scripts/apply_needs_review_closure_chain.mjs', 'needs_review closure moves/new groups');
 run('node scripts/merge_construction_machinery.mjs', 'unified construction/machinery sector');
-run('node scripts/apply_holdings_migration.mjs', 'approved holdings migration after historical chain patches');
+run('node scripts/apply_holdings_migration.mjs', 'classify holdings by primary business');
 run('node scripts/merge_construction_machinery.mjs', 'restore construction/machinery links');
 run('node scripts/apply_company_classification_corrections.mjs', 'approved individual company facts');
 run('node scripts/apply_semi_classification_review.mjs', 'approved semiconductor classification and process-stage filters');
@@ -165,7 +164,7 @@ run('node scripts/apply_holdings_migration.mjs', 'restore migrated holdings afte
 run('node scripts/merge_construction_machinery.mjs', 'restore construction/machinery links');
 run('node scripts/apply_company_classification_corrections.mjs', 'approved individual company facts');
 run('node scripts/sync_map_badges.mjs', 'migrated company header counts');
-run('node scripts/retire_holdings_sector.mjs', 'remove retired holdings navigation');
+run('node scripts/sync_nav_from_sector_meta.mjs', 'sync active sector navigation');
 run('node scripts/patch_volatility_candles_tab.mjs', 'standalone volatility candles tab');
 run('node scripts/build_semiconductor_sectors.mjs', 'refresh split semiconductor maps');
 run('node scripts/build_content_sectors.mjs', 'refresh split content maps');

@@ -33,7 +33,7 @@ const steps = [
   ['node', ['scripts/apply_semi_classification_review.mjs']],
   ['node', ['scripts/verify_semi_classification_review.mjs']],
   ['node', ['scripts/sync_map_badges.mjs']],
-  ['node', ['scripts/retire_holdings_sector.mjs']],
+  ['node', ['scripts/sync_nav_from_sector_meta.mjs']],
   ['node', ['scripts/verify_spark_baseline.mjs']],
   ['node', ['scripts/patch_volatility_candles_tab.mjs']],
   ['node', ['scripts/build_semiconductor_sectors.mjs']],

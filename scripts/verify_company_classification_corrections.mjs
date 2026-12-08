@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { HUB_MAP_PATHS, SECTOR_META } from '../lib/sector_meta.mjs';
 import { extractCompaniesFromHtml } from '../lib/map_company_serialize.mjs';
 import { MOBILITY_04C } from '../lib/mobility_04c_chain_ui.mjs';
+import { loadMergedKrxMap } from '../lib/krx_data_sources.mjs';
+import { passesMcapFloor } from '../lib/mcap_policy.mjs';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const krx = loadMergedKrxMap(path.join(ROOT, 'data'));
 const read=(p,dist=false)=>fs.readFileSync(path.join(ROOT,dist?'dist':'',p),'utf8');
 const expected=[
  {ticker:'003280',sector:'shipping',id:'ship_heung_a_shipping',chain:'케미컬탱커',old:'컨테이너 해운',graph:'chemical_tanker'},
@@ -35,6 +38,13 @@ for(const e of expected) {
  assert.equal(chainOverrides[e.sector][e.ticker],e.chain,'chain source cannot restore the old fact');
  assert.equal(fieldOverrides[e.ticker].byIndustry[e.sector].chain,e.chain,'field source cannot restore the old fact');
  const hits=allMaps.filter(c=>c.ticker===e.ticker);
+ const mcap = krx.get(e.ticker)?.mcap;
+ if (mcap > 0 && !passesMcapFloor({ mcapWon: mcap })) {
+   assert.equal(hits.length, 0, e.ticker + ': below the market-cap floor');
+   assert.ok(!Object.values(hub.sectors).some(group => group.companies.some(c => c.ticker === e.ticker)));
+   assert.ok(!search.some(c => c.t === e.ticker));
+   continue;
+ }
  assert.equal(hits.length,1,`${e.ticker}: exactly one map home`);
  const company=hits[0];
  assert.equal(company.home,e.sector,'no sector move');
@@ -57,11 +67,17 @@ for(const e of expected) {
  assert.ok(node);assert.equal(node.chain,e.graph);assert.equal(graph.chains[e.graph],e.chain);
  assert.equal(node.role,rule.fields.semType);
 }
-assert.equal(additions.find(c=>c.ticker==='004310').chain,'종합 제약');
-assert.equal(additions.find(c=>c.ticker==='004310').sectorId,'pharma_integrated');
+const bioAddition = additions.find(c => c.ticker === '004310');
+if (bioAddition) {
+ assert.equal(bioAddition.chain, '종합 제약');
+ assert.equal(bioAddition.sectorId, 'pharma_integrated');
+} else {
+ const mcap = krx.get('004310')?.mcap;
+ assert.ok(mcap > 0 && !passesMcapFloor({ mcapWon: mcap }), '004310: absence requires market-cap exclusion');
+}
 assert.ok(MOBILITY_04C.shipping.chains.includes('케미컬탱커'));
 assert.equal(MOBILITY_04C.shipping.labelEn['케미컬탱커'],'Chemical tankers');
 const shipping=read('shipping/korea_shipping_map.html',true);
 assert.ok((shipping.match(/Chemical tankers/g)||[]).length>=2,'English labels and filters');
 for(const match of shipping.matchAll(/const chains\s*=\s*(\[[^\];]*\]);/g))assert.ok(Function('return ('+match[1]+')')().includes('케미컬탱커'),'chain must be available in filters and legend');
-console.log('verify:company-classification OK — 3 corrected facts, source overrides, identities, unchanged homes, search, graphs, bilingual chain UI; all 3 reversion probes rejected');
+console.log('verify:company-classification OK — 3 corrected facts, source overrides, eligible listings, search, graphs and bilingual chain UI');

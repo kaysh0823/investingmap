@@ -4,7 +4,7 @@
 (function (global) {
   'use strict';
 
-  var SECTOR_ORDER = ['bigchip', 'semifront', 'semiback', 'elec', 'software', 'telecom', 'robot', 'auto', 'battery', 'renewable', 'nuclear', 'powergrid', 'chemical', 'metal', 'construction', 'ship', 'defense', 'shipping', 'travel', 'kconsume', 'gaming', 'kcontent', 'cosmetics', 'medtech', 'bio', 'banking', 'securities', 'insurance'];
+  var SECTOR_ORDER = ['bigchip', 'semifront', 'semiback', 'elec', 'software', 'telecom', 'robot', 'auto', 'battery', 'renewable', 'nuclear', 'powergrid', 'chemical', 'metal', 'construction', 'ship', 'defense', 'shipping', 'travel', 'kconsume', 'gaming', 'kcontent', 'cosmetics', 'medtech', 'bio', 'banking', 'securities', 'insurance', 'holdings'];
   var PULSE_HORIZONS = [
     { retKey: 'return1dPct', labelKey: 'pulseRow1d' },
     { retKey: 'return5dPct', labelKey: 'pulseRow5d' },
@@ -79,7 +79,7 @@
       insurance: ['생명보험', '손해보험', '재보험', '보험중개'],
       construction: ['종합건설', '주택', '디벨로퍼', '건설기계'],
       software: ['플랫폼·AI', 'SI·클라우드', '기업SW·SaaS', '보안'],
-      holdings: ['반도체', '정유·화학', '철강·금속·기계', '소비/유통', '건설', '자동차', '전기·전자', 'IT·SW', '조선/해운', '여행·항공', '방산/우주', '화장품', '콘텐츠', '바이오', '전력설비'],
+      holdings: ['복합사업', 'IT·전자', '에너지·화학', '소재·산업재', '소비·유통', '건설·부동산', '운송·물류', '헬스케어', '금융'],
       telecom: ['통신서비스', '무선장비', '광통신', '위성통신'],
       elec: ['가전', '디스플레이', '카메라·모듈', '전자부품', '전선'],
       metal: ['철강', '비철', '트레이딩'],
@@ -109,7 +109,7 @@
       insurance: ['Life', 'Non-life', 'Reinsurance', 'Brokerage'],
       construction: ['Contractors', 'Housing', 'Developers', 'Equipment'],
       software: ['Platforms & AI', 'IT services & cloud', 'Enterprise SW', 'Security'],
-      holdings: ['Semi', 'Chemicals', 'Metals', 'Retail', 'Construction', 'Auto', 'Electronics', 'Software', 'Ship', 'Travel', 'Defense', 'Cosmetics', 'Content', 'Bio', 'Power'],
+      holdings: ['Diversified', 'IT & electronics', 'Energy & chemicals', 'Materials & industrials', 'Consumer & retail', 'Construction & real estate', 'Transport & logistics', 'Healthcare', 'Financial holdings'],
       telecom: ['Services', 'Wireless', 'Optical', 'Satellite'],
       elec: ['Appliances', 'Display', 'Modules', 'Components', 'Cables'],
       metal: ['Steel', 'Nonferrous', 'Trading'],

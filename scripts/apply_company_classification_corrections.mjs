@@ -6,7 +6,10 @@ import { fileURLToPath } from 'node:url';
 import { SOURCE_MAP_PATHS } from '../lib/sector_meta.mjs';
 import { MOBILITY_04C } from '../lib/mobility_04c_chain_ui.mjs';
 import { esc, extractCompaniesFromHtml, patchKoreanCompaniesHtml } from '../lib/map_company_serialize.mjs';
+import { loadMergedKrxMap } from '../lib/krx_data_sources.mjs';
+import { passesMcapFloor } from '../lib/mcap_policy.mjs';
 const ROOT=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
+const krx = loadMergedKrxMap(path.join(ROOT, 'data'));
 const rows=JSON.parse(fs.readFileSync(path.join(ROOT,'data/company_classification_corrections.json'),'utf8')).rows;
 assert.equal(rows.length,3);
 for(const [sector,rel] of SOURCE_MAP_PATHS) {
@@ -17,6 +20,8 @@ for(const [sector,rel] of SOURCE_MAP_PATHS) {
  const companies=extractCompaniesFromHtml(html);
  for(const row of changes) {
    const hits=companies.filter(c=>c.ticker===row.ticker);
+   const mcap = krx.get(row.ticker)?.mcap;
+   if (!hits.length && mcap > 0 && !passesMcapFloor({ mcapWon: mcap })) continue;
    assert.equal(hits.length,1,`${row.ticker}: must already have exactly one existing home`);
    assert.equal(hits[0].id,row.id,`${row.ticker}: preserve identity`);
    Object.assign(hits[0],row.fields);

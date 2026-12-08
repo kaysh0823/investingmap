@@ -26,11 +26,11 @@ function fixture(ids = SECTOR_ORDER) {
   };
 }
 
-test('uses the full active catalog without requiring retired holdings', () => {
+test('uses the full active catalog including holdings', () => {
   const ids = getVerificationSectorIds(hubIndex);
   assert.deepEqual(ids, SECTOR_ORDER);
   assert.notStrictEqual(ids, SECTOR_ORDER);
-  assert.equal(ids.includes('holdings'), false);
+  assert.equal(ids.includes('holdings'), true);
   const { sectors, trend } = fixture(ids);
   assert.doesNotThrow(() => assertSector1dConsistency(ids, sectors, trend));
 });

@@ -24,7 +24,7 @@
     { id: 'powergrid', path: 'powergrid/korea_powergrid_map.html', icon: "🔌", ko: "전력설비", en: "Power Equip." },
     { id: 'chemical', path: 'chemical/korea_chemical_map.html', icon: "⚗️", ko: "화학·정유", en: "Chemicals & Refining" },
     { id: 'metal', path: 'metal/korea_metal_map.html', icon: "⚙️", ko: "철강·비철금속", en: "Steel & Nonferrous" },
-    { id: 'construction', path: 'construction/korea_construction_map.html', icon: "🏗️", ko: '건설/기계', en: 'Construction & Machinery' },
+    { id: 'construction', path: 'construction/korea_construction_map.html', icon: "🏗️", ko: "건설/기계", en: "Construction & Machinery" },
     { id: 'ship', path: 'ship/korea_ship_map.html', icon: "⚓", ko: "조선·기자재", en: "Shipbuilding & Equipment" },
     { id: 'defense', path: 'defense/korea_defense_map.html', icon: "🛰️", ko: "방산/우주", en: "Defense & Space" },
     { id: 'shipping', path: 'shipping/korea_shipping_map.html', icon: "🚢", ko: "해운·물류", en: "Shipping & Logistics" },
@@ -38,6 +38,7 @@
     { id: 'banking', path: 'finance/korea_finance_bank_map.html', icon: "🏦", ko: "은행", en: "Banking" },
     { id: 'securities', path: 'finance/korea_finance_securities_map.html', icon: "📈", ko: "증권", en: "Securities" },
     { id: 'insurance', path: 'finance/korea_finance_insurance_map.html', icon: "🛡️", ko: "보험", en: "Insurance" },
+    { id: 'holdings', path: 'holdings/korea_holdings_map.html', icon: "🏢", ko: "지주사", en: "Holdings" },
   ];
 
   function pageLang(lang) {
@@ -55,7 +56,7 @@
 
   function pathPrefix() {
     var path = window.location.pathname.replace(/\\/g, '/');
-    if (/\/(bigchip|semiconductor|bio|ship|shipping|defense|robot|auto|medtech|energy|battery|ess|renewable|nuclear|powergrid|kculture|kconsume|cosmetics|kcontent|finance|construction|software|holdings|telecom|chemical|travel|elec|metal|machinery)\//i.test(path)) return '../';
+    if (/\/(bigchip|semiconductor|elec|software|telecom|robot|auto|battery|renewable|nuclear|powergrid|chemical|metal|construction|ship|defense|shipping|travel|kconsume|kcontent|cosmetics|medtech|bio|finance|holdings|energy|ess|kculture)\//i.test(path)) return '../';
     return '';
   }
 

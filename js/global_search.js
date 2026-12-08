@@ -38,6 +38,7 @@
     banking: 'finance/korea_finance_bank_map.html',
     securities: 'finance/korea_finance_securities_map.html',
     insurance: 'finance/korea_finance_insurance_map.html',
+    holdings: 'holdings/korea_holdings_map.html',
   };
 
   /** item.s → data/netmap/<id>.json basename (must match sector map dataUrl). */
@@ -72,6 +73,7 @@
     banking: 'finance_bank',
     securities: 'finance_securities',
     insurance: 'finance_insurance',
+    holdings: 'holdings',
   };
 
   var SECTOR_LABELS = {
@@ -105,6 +107,7 @@
     banking: { ko: "은행", en: "Banking" },
     securities: { ko: "증권", en: "Securities" },
     insurance: { ko: "보험", en: "Insurance" },
+    holdings: { ko: '지주사', en: 'Holdings' },
   };
 
   var COPY = {

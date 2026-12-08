@@ -19,7 +19,7 @@
     { id: 'powergrid', path: '../powergrid/korea_powergrid_map.html', ko: "전력설비", en: "Power Equip." },
     { id: 'chemical', path: '../chemical/korea_chemical_map.html', ko: "화학·정유", en: "Chemicals & Refining" },
     { id: 'metal', path: '../metal/korea_metal_map.html', ko: "철강·비철금속", en: "Steel & Nonferrous" },
-    { id: 'construction', path: '../construction/korea_construction_map.html', ko: '건설/기계', en: 'Construction & Machinery' },
+    { id: 'construction', path: '../construction/korea_construction_map.html', ko: "건설/기계", en: "Construction & Machinery" },
     { id: 'ship', path: '../ship/korea_ship_map.html', ko: "조선·기자재", en: "Shipbuilding & Equipment" },
     { id: 'defense', path: '../defense/korea_defense_map.html', ko: "방산/우주", en: "Defense & Space" },
     { id: 'shipping', path: '../shipping/korea_shipping_map.html', ko: "해운·물류", en: "Shipping & Logistics" },
@@ -33,6 +33,7 @@
     { id: 'banking', path: '../finance/korea_finance_bank_map.html', ko: "은행", en: "Banking" },
     { id: 'securities', path: '../finance/korea_finance_securities_map.html', ko: "증권", en: "Securities" },
     { id: 'insurance', path: '../finance/korea_finance_insurance_map.html', ko: "보험", en: "Insurance" },
+    { id: 'holdings', path: '../holdings/korea_holdings_map.html', ko: "지주사", en: "Holdings" },
   ];
 
   function navLabel(s, lang, mobile) {

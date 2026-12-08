@@ -5,7 +5,14 @@ import assert from 'node:assert/strict';
 import { fileURLToPath } from 'node:url';
 import { extractCompaniesFromHtml, esc } from '../lib/map_company_serialize.mjs';
 
+import { loadMergedKrxMap } from '../lib/krx_data_sources.mjs';
+import { passesMcapFloor } from '../lib/mcap_policy.mjs';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const krx = loadMergedKrxMap(path.join(root, 'data'));
+const belowFloor = ticker => {
+  const mcap = krx.get(ticker)?.mcap;
+  return mcap > 0 && !passesMcapFloor({ mcapWon: mcap });
+};
 const read = rel => fs.readFileSync(path.join(root, rel), 'utf8');
 const write = (rel, value) => fs.writeFileSync(path.join(root, rel), value);
 const json = rel => JSON.parse(read(rel));
@@ -25,6 +32,7 @@ let html = read(file);
 const before = extractCompaniesFromHtml(html);
 for (const [ticker, fields] of Object.entries(corrections)) {
   const company = before.find(c => c.ticker === ticker);
+  if (!company && belowFloor(ticker)) continue;
   assert.ok(company, ticker);
   // Edit only this company block, preserving existing tags, relationships and prices.
   const start = html.indexOf("id: '" + company.id + "', name:");
@@ -68,7 +76,7 @@ html = html.replaceAll('chainMatchesFilter(c.chain, ch)', 'chainMatchesFilter(c.
 for (const key of ['chainLabel', 'chainFilter']) {
   let i = 0;
   html = html.replace(new RegExp(key + ': (\\{[^{}\\n]*\\})', 'g'), (_, literal) => {
-    const dict = JSON.parse(literal);
+    const dict = Function('return (' + literal + ')')();
     const en = i++ % 2;
     dict['메모리 모듈·서버 기판'] = en ? 'Memory modules & server boards' : '메모리 모듈·서버 기판';
     if (key === 'chainLabel') {
@@ -94,6 +102,7 @@ for (const folder of ['netmap', 'networks']) {
   const graph = json(rel);
   for (const [ticker, change] of Object.entries(corrections)) {
     const node = graph.nodes.find(n => n.ticker === ticker);
+    if (!node && belowFloor(ticker)) continue;
     assert.ok(node, rel + ' ' + ticker);
     node.role = change.semType;
     const chainKey = ticker === '110990' ? 'front_equip' : 'process_parts';

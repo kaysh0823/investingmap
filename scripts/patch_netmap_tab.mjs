@@ -28,6 +28,7 @@ const MAP_SECTOR = {
   'nuclear/korea_nuclear_map.html': 'nuclear',
   'powergrid/korea_powergrid_map.html': 'powergrid',
   'finance/korea_finance_map.html': 'finance',
+  'holdings/korea_holdings_map.html': 'holdings',
   'finance/korea_finance_bank_map.html': 'finance_bank',
   'finance/korea_finance_securities_map.html': 'finance_securities',
   'finance/korea_finance_insurance_map.html': 'finance_insurance',
