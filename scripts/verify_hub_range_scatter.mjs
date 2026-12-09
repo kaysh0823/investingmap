@@ -57,12 +57,11 @@ assert.equal(api._test.displayKind(rsGain, { turnover5d: true, gain5d: true, rs:
 assert.equal(api._test.displayKind(rsGain, { turnover5d: true, gain5d: false, rs: false, other: true }), 'other');
 assert.equal(api._test.displayKind(['turnover5d'], filtersOn), 'turnover5d');
 assert.equal(api._test.displayKind([], filtersOn), 'other');
-const rsBb = ['rs', 'bb'];
-const withBb = { turnover5d: true, gain5d: true, rs: true, bb: true, other: true };
-assert.equal(api._test.displayKind(rsBb, withBb), 'multi');
-assert.equal(api._test.displayKind(rsBb, { turnover5d: true, gain5d: true, rs: true, bb: false, other: true }), 'rs');
-assert.equal(api._test.displayKind(['bb'], withBb), 'bb');
-assert.equal(api._test.displayKind(['bb'], { turnover5d: true, gain5d: true, rs: true, bb: false, other: true }), 'other');
+const rsInstitution = ['rs', 'institution5d'];
+assert.equal(api._test.displayKind(rsInstitution, filtersOn), 'multi');
+assert.equal(api._test.displayKind(rsInstitution, { ...filtersOn, institution5d: false }), 'rs');
+assert.equal(api._test.displayKind(['foreign5d'], filtersOn), 'foreign5d');
+assert.equal(api._test.displayKind(['foreign5d'], { ...filtersOn, foreign5d: false }), 'other');
 
 const model = api._test.buildModel(
   {
@@ -141,25 +140,25 @@ assert.equal(api._test.inputs().turnover5d[0].ticker, '005930');
 assert.equal(api._test.inputs().rsTop20[0].ticker, '000660');
 assert.equal(api._test.inputs().gainers5d.length, 0);
 
-const bbModel = api._test.buildModel(
-  {
-    sectors: {
-      chemical: {
-        meta: { ko: '화학', en: 'Chemicals' },
-        companies: [{ ticker: '357780', name: '솔브레인', nameEn: 'Soulbrain' }],
-      },
-    },
-  },
-  { recentDd: '20260923', quotes: { '357780': { rangeVol5: 0.05, mcap: 3e12 } } },
-  [],
-  [],
-  [],
-  [{ ticker: '357780', name: '솔브레인', score: 2.198, pctB: 1.31, bbw: 0.128, bbwNorm: 11, rank: 1 }],
+const companies = Array.from({ length: 22 }, (_, i) => ({
+  ticker: String(i).padStart(6, '0'),
+}));
+const quotes = Object.fromEntries(companies.slice(0, 21)
+  .map(({ ticker }) => [ticker, { rangeVol5: 0.05, mcap: 3e12 }]));
+const supply = Object.fromEntries(companies.map(({ ticker }, i) => [
+  ticker, { institution: i, foreign: 21 - i },
+]));
+supply['000021'].foreign = 100;
+const supplyModel = api._test.buildModel(
+  { sectors: { chemical: { companies } } },
+  { quotes },
+  [], [], [], supply,
 );
-assert.equal(bbModel.points[0].groups.join(','), 'bb');
-assert.equal(api._test.displayKind(bbModel.points[0].groups, withBb), 'bb');
-assert.equal(bbModel.points[0].bbScore, 2.198);
-assert.equal(bbModel.points[0].bbRank, 1);
+assert.equal(supplyModel.points.filter(({ groups }) => groups.includes('institution5d')).length, 20);
+assert.equal(supplyModel.points.filter(({ groups }) => groups.includes('foreign5d')).length, 20);
+assert.equal(supplyModel.points[0].groups.join(','), 'foreign5d');
+assert.equal(supplyModel.points[1].groups.join(','), 'institution5d,foreign5d');
+assert.equal(supplyModel.points[20].groups.join(','), 'institution5d');
 
 const staggered = api._test.staggerPercentileLabels([
   { px: 10, label: 'P25' },
