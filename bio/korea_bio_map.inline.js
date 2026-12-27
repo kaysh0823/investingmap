@@ -734,10 +734,20 @@
       return koreanCompanies.filter(bioMatches);
     }
     function bioLabel(tag) { return tag[lang === 'en' ? 1 : 0]; }
+    // Keep highlights across SVG redraws without changing the treemap input or layout.
+    function highlightBioTiles(matches) {
+      const selectors = matches.filter(c => /^[A-Z0-9]{6}$/.test(c.ticker))
+        .map(c => '[data-ticker="' + c.ticker + '"]');
+      document.getElementById('bio-tile-highlights').textContent = selectors.length
+        ? '#heatmap-root .hm-tile:is(' + selectors.join(',') + ') > rect:first-of-type {' +
+          'stroke:#ffdf40;stroke-width:4px;outline:1px solid #172033;outline-offset:-4px}'
+        : '';
+    }
     function buildBioFilters() {
       const panel = document.getElementById('bio-filters');
       const en = lang === 'en';
       const chosen = bioSelected.flatMap(set => Array.from(set, bioLabel));
+      highlightBioTiles(chosen.length ? bioCompanies() : []);
       panel.querySelector('.bio-heading').textContent = (en ? 'Therapeutic areas & technologies' : '치료 분야 · 기술 태그')
         + (chosen.length ? '  ·  ' + chosen.join(', ') + ' (' + bioCompanies().length + ')' : '');
       const options = panel.querySelector('.bio-options');
@@ -764,7 +774,7 @@
         options.querySelector('[data-key="' + key + '"]').focus({preventScroll:true});
         renderTable();
         const active = document.querySelector('.tab-content.active')?.id;
-        const views = {'tab-heatmap':renderHeatmap, 'tab-momentum':renderMomentum,
+        const views = {'tab-momentum':renderMomentum,
           'tab-supply-matrix':renderSupplyMatrix, 'tab-volatility':renderVolatility,
           'tab-volatility-candles':renderVolatilityCandles, 'tab-perfcalendar':renderPerfCalendar,
           'tab-valuation':renderValuation};
@@ -1190,7 +1200,7 @@
       InvestingMapHeatmap.render({
         container: el,
         legend: document.getElementById('heatmap-legend'),
-        companies: bioCompanies(),
+        companies: koreanCompanies,
         chainColors: CHAIN_COLORS,
         lang: lang,
         chainLabel: function (ch) {
