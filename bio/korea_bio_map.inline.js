@@ -685,6 +685,103 @@
         : '';
       el.textContent = text;
     }
+    // Representative programs and products, including companies outside drug discovery.
+    // Each entry stores Korean label, English label and exchange tickers.
+    const bioAreas = [
+      ['항암제','Oncology','068270 128940 000100 028300 141080 298380 310210 039200 0009K0 048410 476060 476830 115180 174900 358570 052020 187660 372320 475830 950210 215600'],
+      ['비만치료제','Obesity','068270 128940 000250 087010 347850 226950 456160 170900'],
+      ['당뇨치료제','Diabetes','128940 069620 170900'],
+      ['뇌·신경계','Neurology','326030 298380 456160 317450'],
+      ['자가면역·염증','Autoimmune & inflammatory','068270 009420 068760 039200 358570 397030'],
+      ['희귀질환','Rare diseases','140410'],
+      ['심혈관','Cardiovascular','140410 003850 005690'],
+      ['간·대사질환','Liver & metabolic','347850 226950 128940 170900'],
+      ['근골격계','Musculoskeletal','007390 950160 078160'],
+      ['안과','Ophthalmology','950260 000250 196170'],
+      ['감염병','Infectious diseases','048410 115180 302440 019170'],
+      ['소화기','Gastrointestinal','069620 195940 476060 170900'],
+      ['신약개발 플랫폼','Drug discovery platforms','196170 128940 141080 298380 087010 226950 0009K0 468530 456160 476830 397030 475830 389470']
+    ];
+    const bioTech = [
+      ['ADC','ADC','068270 128940 141080 298380 0009K0 115180 475830'],
+      ['이중항체','Bispecific antibodies','298380 174900 397030'],
+      ['CAR-T','CAR-T','174900 372320'],
+      ['RNA 치료제','RNA therapeutics','226950 476830'],
+      ['세포·유전자 치료제','Cell & gene therapy','007390 950160 085660 476830 005690 174900 372320 078160'],
+      ['장기지속형 주사제','Long-acting injectables','128940 087010 456160'],
+      ['AI 신약개발','AI drug discovery','170900'],
+      ['약물전달','Drug delivery','196170 087010 298380 456160 389470'],
+      ['GLP-1','GLP-1','128940 000250 087010 347850 456160 170900']
+    ];
+    const bioGroups = [bioAreas, bioTech];
+    const bioSelected = [new Set(), new Set()];
+    // Keep legacy product text and keyword searches consistent with the classifications.
+    const bioProfiles = {
+      '140410': ['희귀 심장질환', 'Rare cardiac disease', '폰탄 수술 환자 대상 유데나필', 'Udenafil for Fontan patients'],
+      '115180': ['항암·감염병', 'Oncology & infections', 'Q901 항암제, ADC 및 텔라세벡', 'Q901, ADC programs and telacebec'],
+      '187660': ['항암·임상시험 수탁', 'Oncology & CRO', '항암제 개발 및 임상시험 수탁', 'Oncology development and clinical research services'],
+      '476060': ['소화기·항암', 'Gastroenterology & oncology', '자큐보 및 항암제 파이프라인', 'Zastaprazan and oncology programs']
+    };
+    for (const company of koreanCompanies) {
+      const profile = bioProfiles[company.ticker];
+      if (profile) [company.semType, company.semTypeEn, company.products, company.productsEn] = profile;
+      company.bioTags = bioGroups.map(group => group.filter(tag => tag[2].split(' ').includes(company.ticker)));
+    }
+    function bioMatches(company) {
+      return bioSelected.every((set, i) => !set.size || company.bioTags[i].some(tag => set.has(tag)));
+    }
+    function bioCompanies() {
+      return koreanCompanies.filter(bioMatches);
+    }
+    function bioLabel(tag) { return tag[lang === 'en' ? 1 : 0]; }
+    function buildBioFilters() {
+      const panel = document.getElementById('bio-filters');
+      const en = lang === 'en';
+      const chosen = bioSelected.flatMap(set => Array.from(set, bioLabel));
+      panel.querySelector('summary').textContent = (en ? 'Therapeutic areas & technologies' : '치료 분야 · 기술 태그')
+        + (chosen.length ? '  ·  ' + chosen.join(', ') + ' (' + bioCompanies().length + ')' : '');
+      const options = panel.querySelector('.bio-options');
+      options.innerHTML = bioGroups.map((group, i) => {
+        const title = i ? (en ? 'Technology' : '기술') : (en ? 'Therapeutic area' : '치료 분야');
+        return '<div role="group" aria-label="' + title + '"><strong>' + title + '</strong>' +
+          group.map((tag, j) => '<button type="button" data-key="' + i + '-' + j + '" aria-pressed="' +
+            bioSelected[i].has(tag) + '">' + bioLabel(tag) + '</button>').join('') + '</div>';
+      }).join('') + '<div><button type="button" data-key="reset">' + (en ? 'Reset tags' : '태그 초기화') +
+        '</button>' + (en ? 'Any within each group, both groups combined.' : '그룹 안에서는 하나 이상, 두 그룹은 모두 일치하는 기업을 표시합니다.') + '</div>';
+      if (chosen.length && !bioCompanies().length) {
+        options.innerHTML += '<div role="status">' + (en ? 'No matching companies.' : '조건에 맞는 기업이 없습니다.') + '</div>';
+      }
+      options.onclick = event => {
+        const key = event.target.dataset.key;
+        if (!key) return;
+        if (key === 'reset') bioSelected.forEach(set => set.clear());
+        else {
+          const [i,j] = key.split('-');
+          const tag = bioGroups[i][j], set = bioSelected[i];
+          if (!set.delete(tag)) set.add(tag);
+        }
+        buildBioFilters();
+        options.querySelector('[data-key="' + key + '"]').focus({preventScroll:true});
+        renderTable();
+        const active = document.querySelector('.tab-content.active')?.id;
+        const views = {'tab-heatmap':renderHeatmap, 'tab-momentum':renderMomentum,
+          'tab-supply-matrix':renderSupplyMatrix, 'tab-volatility':renderVolatility,
+          'tab-volatility-candles':renderVolatilityCandles, 'tab-perfcalendar':renderPerfCalendar,
+          'tab-valuation':renderValuation};
+        if (views[active]) views[active]();
+      };
+    }
+    document.addEventListener('click', event => {
+      const panel = document.getElementById('bio-filters');
+      if (panel.open && !event.composedPath().includes(panel)) panel.open = false;
+    });
+    document.addEventListener('keydown', event => {
+      const panel = document.getElementById('bio-filters');
+      if (event.key === 'Escape' && panel.open) {
+        panel.open = false;
+        panel.querySelector('summary').focus();
+      }
+    });
     let selectedChains = new Set(), currentMarket = 'all', searchTerm = '', sortKey = 'quotePosition', sortDir = -1;
 
     function chainMatchesFilter(companyChain, filter) {
@@ -761,6 +858,8 @@
     }
 
     function applyLang() {
+      buildBioFilters();
+      document.getElementById('bio-filters').hidden = document.getElementById('tab-netmap').classList.contains('active');
       const t = T[lang];
       document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'ko');
       try { localStorage.setItem('im_lang', lang); } catch (e) { }
@@ -961,7 +1060,7 @@
 
     function renderTable() {
       const t = T[lang];
-      let data = koreanCompanies.filter(c => {
+      let data = bioCompanies().filter(c => {
         if (window.InvestingMapLiveQuotes && InvestingMapLiveQuotes.shouldHideFromTable && InvestingMapLiveQuotes.shouldHideFromTable(c)) return false;
         if (selectedChains.size > 0 && ![...selectedChains].some(ch => chainMatches(c, ch))) return false;
         if (currentMarket !== 'all' && c.market !== currentMarket) return false;
@@ -970,7 +1069,7 @@
           const q = searchTerm;
           if (!c.name.includes(q) && !c.nameEn.toLowerCase().includes(s) && !c.ticker.includes(q)
             && !companyChains(c).some(ch => ch.includes(q)) && !(c.semType || '').includes(q) && !(c.semTypeEn || '').toLowerCase().includes(s)
-            && !(c.products || '').includes(q)) return false;
+            && !c.bioTags.flat().some(tag => tag.slice(0,2).some(label => label.toLowerCase().includes(s))) && !(c.products || '').includes(q)) return false;
         }
         return true;
       });
@@ -1039,7 +1138,7 @@
           '<td class="fin-cell">' + fmtFinRatio(c.pbr) + '</td>' +
           '<td><span class="market-badge ' + mktClass + '">' + mktLabel + '</span></td>' +
           '<td>' + chainDisplay + '</td>' +
-          '<td style="font-size:12px;color:var(--text-muted)">' + semTypeDisplay + '</td>' +
+          '<td style="font-size:12px;color:var(--text-muted)">' + (c.bioTags.flat().length ? c.bioTags.flat().map(bioLabel).join(' · ') : semTypeDisplay) + '</td>' +
           '<td class="products-cell">' + productsDisplay + '</td>' +
           '<td><div class="partners-list">' + partnerHtml + '</div></td>' +
           '</tr>';
@@ -1102,7 +1201,7 @@
       InvestingMapHeatmap.render({
         container: el,
         legend: document.getElementById('heatmap-legend'),
-        companies: koreanCompanies,
+        companies: bioCompanies(),
         chainColors: CHAIN_COLORS,
         lang: lang,
         chainLabel: function (ch) {
@@ -1273,7 +1372,7 @@
       InvestingMapValuation.render({
         container: el,
         legend: document.getElementById('valuation-legend'),
-        companies: typeof koreanCompanies !== 'undefined' ? koreanCompanies : [],
+        companies: bioCompanies(),
         lang: lang,
         labels: {
           title: vt.tabValuation,
@@ -1307,7 +1406,7 @@
       var sid = (document.body && document.body.getAttribute('data-sector')) || '';
       InvestingMapPerfCalendar.render({
         container: el,
-        companies: koreanCompanies,
+        companies: bioCompanies(),
         legend: document.getElementById('perfcalendar-legend'),
         sectorId: sid,
         lang: lang,
@@ -1344,7 +1443,7 @@
       InvestingMapVolatility.render({
         container: el,
         legend: document.getElementById('volatility-legend'),
-        companies: koreanCompanies,
+        companies: bioCompanies(),
         lang: lang,
         labels: {
           title: vt.volatilityTitle,
@@ -1370,7 +1469,7 @@
       if (!window.InvestingMapSupplyMatrix) return;
       InvestingMapSupplyMatrix.render({
         container: document.getElementById('supply-matrix-root'),
-        companies: koreanCompanies,
+        companies: bioCompanies(),
         lang: lang,
         onSelect: function (company) {
           if (!window.InvestingMapCandleModal) return;
@@ -1393,7 +1492,7 @@
           ? InvestingMapLiveQuotes.getMomentumIndices()
           : undefined,
         legend: document.getElementById('momentum-legend'),
-        companies: koreanCompanies,
+        companies: bioCompanies(),
         lang: lang,
         labels: {
           xAxis: mt.momentumAxisRs,
@@ -1420,7 +1519,7 @@
     function renderVolatilityCandles() {
       if (!window.InvestingMapVolatilityCandles) return;
       InvestingMapVolatilityCandles.render({
-        companies: koreanCompanies,
+        companies: bioCompanies(),
         lang: lang,
         onSelect: function (c) {
           if (!window.InvestingMapCandleModal || !c || !c.ticker) return;
@@ -1431,6 +1530,7 @@
 
 
     function switchTab(tab, btn) {
+      document.getElementById('bio-filters').hidden = tab === 'netmap';
       document.body.classList.toggle('im-tab-table', tab === 'table');
       document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
       document.querySelectorAll('.tab-content').forEach(c => c.classList.remove('active'));
