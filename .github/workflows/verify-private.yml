@@ -25,4 +25,4 @@ jobs:
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: node scripts/verify_kis_live.mjs > "$RUNNER_TEMP/check.log" 2>&1
+        run: node scripts/verify_kis_live.mjs

@@ -36,7 +36,10 @@ function ymdToDash(ymd) {
  * @returns {Promise<string>} access token (valid ~24h; KIS throttles reissue to 1/min)
  */
 export async function issueKisToken(env, attempt = 0) {
-  const res = await fetch(`${KIS_BASE_URL}/oauth2/tokenP`, {
+  let res;
+  try {
+    res = await fetch(`${KIS_BASE_URL}/oauth2/tokenP`, {
+    signal: AbortSignal.timeout(20000), redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -45,6 +48,11 @@ export async function issueKisToken(env, attempt = 0) {
       appsecret: env.KIS_APP_SECRET,
     }),
   });
+  } catch (error) {
+    if (attempt >= 2) throw error;
+    await sleep(61000);
+    return issueKisToken(env, attempt+1);
+  }
   const json = await res.json().catch(() => ({}));
   if (!json.access_token) {
     // EGW00133: token reissue is limited to once per minute.
