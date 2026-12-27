@@ -60,7 +60,7 @@ form{width:100%}
 #links a:hover{background:#304362}
 #portal button:hover{border-color:#79baff}
 #portal output{margin:0;min-height:38px}
-#portal br{display:none}
+#portal #coverage+br{display:none}
 @media(max-width:680px),(max-height:530px){
 header{padding:5px 0}header a{font-size:17px}header small,#pulse-help{display:none}
 #portal{gap:5px;padding:5px 0}#portal section{padding:7px;gap:4px}
