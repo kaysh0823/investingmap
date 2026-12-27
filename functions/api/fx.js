@@ -7,7 +7,7 @@
 import { corsHeaders, putHubCache, readHubCache, readHubCacheJson } from '../lib/hub_api_cache.mjs';
 import { buildFxPayload, fetchUsdKrwFromNaver } from '../lib/naver_fx.mjs';
 
-const CACHE_PATH = '/api/fx/cache/v1';
+const CACHE_PATH = '/api/fx/cache/v2';
 const CACHE_MAX_AGE = 3600;
 
 function jsonResponse(ch, body, cacheTag, maxAge = CACHE_MAX_AGE) {

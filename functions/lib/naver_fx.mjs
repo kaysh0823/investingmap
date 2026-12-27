@@ -1,64 +1,28 @@
-/**
- * Naver Finance USD/KRW (FX_USDKRW) — shared by /api/fx and scripts/update_fx_from_naver.mjs
- */
-
+/** Naver USD/KRW daily prices, newest first. Keep the provider's trading date. */
 export const FX_USDKRW_SOURCE =
-  'https://finance.naver.com/marketindex/exchangeDetail.naver?marketindexCd=FX_USDKRW';
+  'https://api.stock.naver.com/marketindex/exchange/FX_USDKRW/prices?pageSize=1&page=1';
 
-/** @param {string} html */
-export function parseUsdKrwRate(html) {
-  const patterns = [
-    /"nowValue":"([0-9,]+\.[0-9]+)"/,
-    /class="[^"]*no_today[^"]*"[^>]*>[\s\S]{0,600}?<em[^>]*>([0-9,]+\.[0-9]+)<\/em>/,
-  ];
-  for (const re of patterns) {
-    const m = html.match(re);
-    if (m) {
-      const v = parseFloat(m[1].replace(/,/g, ''));
-      if (v > 500 && v < 5000) return v;
-    }
+export function buildFxPayload(rate, asOf) {
+  if (!Number.isFinite(rate) || rate <= 500 || rate >= 5000 ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(asOf) ||
+      !Number.isFinite(Date.parse(asOf)) ||
+      new Date(asOf).toISOString().slice(0, 10) !== asOf) {
+    throw new Error('naver_fx_invalid_quote');
   }
-  const candidates = [...html.matchAll(/([0-9]{1,3}(?:,[0-9]{3})+\.[0-9]{2})/g)].map((x) =>
-    parseFloat(x[1].replace(/,/g, '')),
-  );
-  const inBand = candidates.filter((n) => n > 1100 && n < 2000);
-  return inBand.length ? inBand[0] : null;
+  return { rate, asOf, source: FX_USDKRW_SOURCE };
 }
 
-/** Compatible with data/fx_usdkrw.json: { rate, asOf, source } */
-export function buildFxPayload(rate, asOf = null) {
-  return {
-    rate,
-    asOf: asOf || new Date().toISOString().slice(0, 10),
-    source: FX_USDKRW_SOURCE,
-  };
-}
-
-const NAVER_FX_TIMEOUT_MS = 4000;
-
-/**
- * @returns {Promise<{ rate: number, asOf: string, source: string }>}
- */
 export async function fetchUsdKrwFromNaver() {
   const ac = new AbortController();
-  const tid = setTimeout(() => {
-    try {
-      ac.abort();
-    } catch {
-      /* ignore */
-    }
-  }, NAVER_FX_TIMEOUT_MS);
+  const timer = setTimeout(() => ac.abort(), 4000);
   try {
-    const res = await fetch(FX_USDKRW_SOURCE, {
-      headers: { 'User-Agent': 'investingmap-fx/1.0' },
-      signal: ac.signal,
-    });
-    if (!res.ok) throw new Error(`naver_fx_http_${res.status}`);
-    const html = await res.text();
-    const rate = parseUsdKrwRate(html);
-    if (rate == null) throw new Error('naver_fx_parse_failed');
-    return buildFxPayload(rate);
+    const res = await fetch(FX_USDKRW_SOURCE, { signal: ac.signal });
+    if (!res.ok) throw new Error('naver_fx_http_' + res.status);
+    const [row] = await res.json();
+    const price = String(row?.closePrice);
+    if (!/^\d{1,4}(?:,\d{3})?(?:\.\d+)?$/.test(price)) throw new Error('naver_fx_invalid_price');
+    return buildFxPayload(Number(price.replace(',', '')), row.localTradedAt);
   } finally {
-    clearTimeout(tid);
+    clearTimeout(timer);
   }
 }

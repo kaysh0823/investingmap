@@ -9,8 +9,6 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { fetchKrxValuationDay } from '../functions/lib/krx_valuation.mjs';
-import { kstYmd, kstYmdDash } from '../functions/lib/krx_session.mjs';
-import { tradingDates } from '../functions/lib/krx_yoy.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const UPSERT_BATCH = 500;
@@ -44,21 +42,19 @@ function sleep(ms) {
 }
 
 async function resolveTradeYmd(env, override) {
-  if (override && String(override).replace(/\D/g, '').length === 8) {
-    return String(override).replace(/\D/g, '');
-  }
-  const today = kstYmd();
-  try {
-    const dates = await tradingDates(env.KRX_AUTH_KEY || '', 5);
-    if (Array.isArray(dates) && dates.length) {
-      const sorted = dates.map((d) => String(d).replace(/\D/g, '')).filter((d) => d.length === 8).sort();
-      const last = sorted[sorted.length - 1];
-      if (last) return last;
-    }
-  } catch (e) {
-    console.warn('tradingDates failed:', e.message || e);
-  }
-  return today;
+  if (override && !/^\d{8}$/.test(override)) throw new Error('Expected --date=YYYYMMDD');
+  // The post-close chain has already synced history. Anchor to an actual close.
+  const key = env.SUPABASE_SERVICE_ROLE_KEY;
+  const filter = override ? '&trade_date=eq.' + ymdToDash(override) : '';
+  const res = await fetch(
+    env.SUPABASE_URL.replace(/\/$/, '') +
+      '/rest/v1/stock_price_history?ticker=eq.005930&close=gt.0&select=trade_date&order=trade_date.desc&limit=1' + filter,
+    { headers: { apikey: key, Authorization: 'Bearer ' + key } },
+  );
+  if (!res.ok) throw new Error('Price history query failed: ' + res.status);
+  const [row] = await res.json();
+  if (!row?.trade_date) throw new Error('No confirmed trading session');
+  return row.trade_date.replaceAll('-', '');
 }
 
 async function fetchExistingTickers(supabaseUrl, serviceKey, tradeDateDash) {
@@ -67,7 +63,7 @@ async function fetchExistingTickers(supabaseUrl, serviceKey, tradeDateDash) {
   for (let offset = 0; ; offset += pageSize) {
     const url =
       `${supabaseUrl}/rest/v1/stock_valuation_daily?trade_date=eq.${tradeDateDash}` +
-      `&select=ticker&limit=${pageSize}&offset=${offset}`;
+      `&close=gt.0&select=ticker&order=ticker&limit=${pageSize}&offset=${offset}`;
     const res = await fetch(url, {
       headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
     });
@@ -96,7 +92,7 @@ async function upsertBatch(rows, supabaseUrl, serviceKey, attempt = 0) {
       apikey: serviceKey,
       Authorization: `Bearer ${serviceKey}`,
       'Content-Type': 'application/json',
-      Prefer: 'resolution=merge-duplicates, on_conflict=ticker,trade_date',
+      Prefer: 'resolution=ignore-duplicates',
     },
     body: JSON.stringify(rows),
   });
@@ -120,13 +116,14 @@ async function main() {
 
   const override = process.argv.find((a) => a.startsWith('--date='))?.split('=')[1];
   const basDd = await resolveTradeYmd(env, override);
-  const tradeDateDash = ymdToDash(basDd) || kstYmdDash();
+  const tradeDateDash = ymdToDash(basDd);
   console.log(`Sync valuation → stock_valuation_daily (${tradeDateDash})`);
 
   const byCode = await fetchKrxValuationDay(basDd, env);
-  if (byCode.size < MIN_ROWS) {
+  const valid = [...byCode.values()].filter(v => v.close > 0 && v.per > 0 && v.pbr > 0).length;
+  if (valid < MIN_ROWS) {
     console.error(
-      `VALUATION_PENDING: ${tradeDateDash} — fetched ${byCode.size} < ${MIN_ROWS}`,
+      `VALUATION_PENDING: ${tradeDateDash} — valid ${valid} < ${MIN_ROWS}`,
     );
     process.exit(3);
   }
@@ -134,7 +131,7 @@ async function main() {
   const existing = await fetchExistingTickers(supabaseUrl, serviceKey, tradeDateDash);
   const rows = [];
   for (const [ticker, v] of byCode) {
-    if (existing.has(ticker)) continue; // first write locks the day
+    if (!(v.close > 0) || existing.has(ticker)) continue; // first write locks the day
     rows.push({
       ticker,
       trade_date: tradeDateDash,

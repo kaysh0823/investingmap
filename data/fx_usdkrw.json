@@ -1,5 +1,5 @@
 {
-  "rate": 1491.4,
-  "asOf": "2026-07-15",
-  "source": "https://finance.naver.com/marketindex/exchangeDetail.naver?marketindexCd=FX_USDKRW"
+  "rate": 1340.2,
+  "asOf": "2026-12-24",
+  "source": "https://api.stock.naver.com/marketindex/exchange/FX_USDKRW/prices?pageSize=1&page=1"
 }
