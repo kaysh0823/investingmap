@@ -29,19 +29,57 @@ test('KIS registered foreign and institution net amounts use signed millions',()
   assert.throws(()=>flowRows(row,'000001','2026-12-23'));
   assert.throws(()=>flowRows({...row,fund_ntby_tr_pbmn:''},'000001','2026-12-24'));
 });
-test('site, data and API deny anonymous access even with missing secret',async()=>{
-  crypto.subtle.timingSafeEqual ??= timingSafeEqual;
-  for(const path of ['/','/data/hub_return_refs.json','/api/quotes','/js/app.js']){
-    for(const env of [{},{SITE_PASSWORD:'foo'}]){
-      const r=await onRequest({env,request:new Request('https://example.org'+path)});
+
+crypto.subtle.timingSafeEqual ??= timingSafeEqual;
+const origin='https://example.org';
+const secrets={SITE_PASSWORD:'foo',SITE_CHECK_TOKEN:'machine'};
+function visit(path,options={},env=secrets) {
+  const request=new Request(origin+path,options);
+  return onRequest({request,env,next:clean=>{
+    for(const name of ['authorization','cookie','x-site-check']) assert.equal(clean.headers.has(name),false);
+    return new Response('private');
+  }});
+}
+const post=(password,next,source=origin)=>({
+  method:'POST',headers:{origin:source},body:new URLSearchParams({password,next}),
+});
+test('public hub contains the original menu but no scripts or data',async()=>{
+  const {readFileSync}=await import('node:fs');
+  const html=await (await visit('/')).text();
+  const links=[...readFileSync('index.html','utf8').matchAll(/class="hub-card"[^>]+href="([^?]+)/g)];
+  assert.ok(links.length>=29);
+  for(const [,path] of links) assert.ok(html.includes('next=/'+path.replace('.html','')+'#login'),path);
+  assert.doesNotMatch(html,/<script|\/data\/|\/api\/|name="username"/i);
+  assert.match(html,/type="password"/);
+});
+test('private paths fail closed, automation still works',async()=>{
+  for(const path of ['/data/hub_return_refs.json','/api/quotes','/js/app.js','/auto/korea_auto_map']){
+    for(const env of [{},secrets]){
+      const r=await visit(path,{headers:{authorization:'Basic '+btoa('owner:foo')}},env);
       assert.equal(r.status,401);
+      assert.equal(r.headers.has('WWW-Authenticate'),false);
     }
   }
-  const request=new Request('https://example.org/',{headers:{authorization:'Basic '+btoa('owner:foo')}});
-  const r=await onRequest({request,env:{SITE_PASSWORD:'foo'},next:req=>{
-    assert.equal(req.headers.has('authorization'),false);
-    return new Response('ok');
-  }});
-  assert.equal(r.status,200);
-  assert.match(r.headers.get('Cache-Control'),/no-store/);
+  assert.equal((await visit('/_private/publish',{method:'POST'})).status,404);
+  assert.equal(await (await visit('/api/quotes',{headers:{'x-site-check':'machine'}})).text(),'private');
+});
+test('password login, signed cookie, redirect allowlist and logout',async()=>{
+  assert.equal((await visit('/login',post('foo','/'),{})).status,401);
+  assert.equal((await visit('/login',post('foo','/','https://other.test'))).status,403);
+  const bad=await visit('/login',post('wrong','/'));
+  assert.equal(bad.status,401);
+  assert.equal(bad.headers.has('set-cookie'),false);
+  assert.equal((await visit('/login',post('foo','//example.net'))).headers.get('location'),'/');
+  const r=await visit('/login',post('foo','/auto/korea_auto_map'));
+  assert.equal(r.status,303);
+  assert.equal(r.headers.get('location'),'/auto/korea_auto_map?tab=heatmap');
+  const raw=r.headers.get('set-cookie');
+  assert.match(raw,/Secure; HttpOnly; SameSite=Lax/);
+  const cookie=raw.split(';')[0];
+  const ok=await visit('/',{headers:{cookie}});
+  assert.match(ok.headers.get('cache-control'),/no-store/);
+  assert.equal(await ok.text(),'private');
+  for(const invalid of [cookie+'x',cookie.replace(/\d{13}/,'1000000000000')])
+    assert.equal((await visit('/api/quotes',{headers:{cookie:invalid}})).status,401);
+  assert.equal((await visit('/logout',post('','/'))).headers.get('set-cookie').includes('Max-Age=0'),true);
 });

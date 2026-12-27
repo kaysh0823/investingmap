@@ -1,28 +1,84 @@
 import { files, privateAsset, publish } from './lib/private_assets.mjs';
+import { publicHub, destination } from './lib/public_hub.mjs';
+
+const encoder = new TextEncoder();
+const cookie = '__Host-im_session';
+const lifetime = 12 * 3600;
+const headers = {
+  'Cache-Control':'private, no-store', 'X-Robots-Tag':'noindex, nofollow, noarchive',
+  'Referrer-Policy':'same-origin', 'Vary':'Cookie, X-Site-Check',
+  'X-Content-Type-Options':'nosniff',
+};
 
 async function equal(value, secret) {
   if (!value || !secret) return false;
-  const digest = s => crypto.subtle.digest('SHA-256',new TextEncoder().encode(s));
+  const digest = s => crypto.subtle.digest('SHA-256',encoder.encode(s));
   const [a,b] = await Promise.all([digest(value),digest(secret)]);
   return crypto.subtle.timingSafeEqual(a,b);
 }
+
+async function signature(password, host, expiry) {
+  const key = await crypto.subtle.importKey('raw',encoder.encode(password),
+    {name:'HMAC',hash:'SHA-256'},false,['sign']);
+  const bytes = await crypto.subtle.sign('HMAC',key,encoder.encode('session:'+host+':'+expiry));
+  return btoa(String.fromCharCode(...new Uint8Array(bytes)));
+}
+
+async function signedIn(request, password, host) {
+  const value = request.headers.get('Cookie')?.split(/;\s*/).find(s=>s.startsWith(cookie+'='));
+  if (!password || !value) return false;
+  const [expiry,mac] = value.slice(cookie.length+1).split('.');
+  if (!/^\d{13}$/.test(expiry) || Number(expiry)<=Date.now()) return false;
+  return equal(mac,await signature(password,host,expiry));
+}
+
+function redirect(location, token) {
+  const out = new Headers({...headers,location});
+  if (token !== undefined) out.set('Set-Cookie',
+    cookie+'='+token+'; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age='+(token?lifetime:0));
+  if (token==='') out.set('Clear-Site-Data','"cache", "storage"');
+  return new Response(null,{status:303,headers:out});
+}
+
+function hub(next, error=false) {
+  return new Response(publicHub(next,error),{status:error?401:200,headers:{
+    ...headers,'Content-Type':'text/html; charset=utf-8',
+    'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+  }});
+}
+
 export async function onRequest({request,env,next}) {
   const url = new URL(request.url);
-  const headers = {'Cache-Control':'private, no-store','X-Robots-Tag':'noindex, nofollow, noarchive',
-    'Referrer-Policy':'same-origin','Vary':'Authorization'};
+  const path = url.pathname;
+  const read = ['GET','HEAD'].includes(request.method);
+  const reject = status=>new Response(null,{status,headers});
   const automation = await equal(request.headers.get('X-Site-Check'),env.SITE_CHECK_TOKEN);
-  if (url.pathname === '/_private/publish') {
-    if (!automation || request.method !== 'POST') return new Response(null,{status:404,headers});
+  if (path === '/_private/publish') {
+    if (!automation || request.method !== 'POST') return reject(404);
     return publish(env.PRIVATE_DB,request);
   }
-  if (!automation && !(env.SITE_PASSWORD && await equal(request.headers.get('Authorization'),
-    'Basic ' + btoa('owner:' + env.SITE_PASSWORD)))) {
-    return new Response('Private site',{status:401,headers:{...headers,'WWW-Authenticate':'Basic realm="InvestingMap"'}});
+  if (path==='/login' || path==='/logout') {
+    if (read && path==='/login') return hub(destination(url.searchParams.get('next')));
+    if (request.method!=='POST') return reject(405);
+    if (request.headers.get('Origin')!==url.origin) return reject(403);
+    if (path==='/logout') return redirect('/','');
+    if (request.headers.get('Content-Type')?.split(';')[0]!=='application/x-www-form-urlencoded'
+      || Number(request.headers.get('Content-Length'))>4096) return reject(400);
+    const data = new URLSearchParams(await request.text());
+    const target = destination(data.get('next'));
+    if (!await equal(data.get('password'),env.SITE_PASSWORD)) return hub(target,true);
+    const expiry = Date.now()+lifetime*1000;
+    return redirect(target,expiry+'.'+await signature(env.SITE_PASSWORD,url.host,expiry));
+  }
+  if (!automation && !await signedIn(request,env.SITE_PASSWORD,url.host)) {
+    if (read && ['/','/index','/index.html'].includes(path)) return hub('/');
+    if (read && request.headers.get('Sec-Fetch-Mode')==='navigate' && destination(path)!=='/')
+      return redirect('/login?next='+encodeURIComponent(path)+'#login');
+    return reject(401);
   }
   const clean = new Request(request);
-  clean.headers.delete('Authorization');
-  clean.headers.delete('X-Site-Check');
-  const response = files.has(url.pathname) ? await privateAsset(env,clean) : await next(clean);
+  for (const key of ['Authorization','Cookie','X-Site-Check']) clean.headers.delete(key);
+  const response = files.has(path) ? await privateAsset(env,clean) : await next(clean);
   const out = new Response(response.body,response);
   for (const [key,value] of Object.entries(headers)) out.headers.set(key,value);
   out.headers.delete('Access-Control-Allow-Origin');
