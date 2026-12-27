@@ -21,10 +21,29 @@ export const portalStyle = `
 #portal footer{font-size:13px;color:#a1afc1;line-height:1.85}
 #portal a{color:#89c5ff;text-decoration:underline}
 #portal input{max-width:100%;width:175px}
-#portal #legend{display:grid;gap:3px}
-#portal #legend button,#portal #trend-tools button{font-size:12px;padding:2px 5px;height:24px}
+#trend-body{display:grid;grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr) 238px;flex:1;min-height:0;gap:10px}
+#portal #trend{height:100%;min-width:0}
+#trend-side{display:flex;flex-direction:column;min-height:0;gap:4px}
+#trend-date{font-size:12px;color:#bacadd;text-align:center}
+#portal #legend{display:grid;align-content:start;gap:2px;flex:1;min-height:0}
+#portal #legend button{display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
+#portal #legend button span{font:inherit;text-overflow:ellipsis;overflow:hidden}
+#portal #legend button b{margin-left:auto}
+#portal #legend button i{font:inherit;color:#afbed0;min-width:16px}
+#portal #legend button:before{flex:none}
+@media(max-width:620px){
+#trend-body{grid-template-columns:minmax(0,1fr) 122px;gap:2px}
+#portal #legend button{display:grid;grid-template-columns:16px minmax(0,1fr);gap:0;padding:1px 2px;font-size:11px;border-left:3px solid var(--ink)}
+#portal #legend button:before{display:none}
+#portal #legend button i{grid-row:span 2}
+#portal #legend button b{margin:0}
+#trend-date{font-size:11px}
+}
+#portal #legend button{height:var(--row);line-height:1.15}
+@media(min-width:621px){#portal #legend button{font-size:12px;padding:0 5px}}
+#portal #trend-tools button{font-size:12px;padding:2px 5px;height:24px}
 #portal #legend button{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-#portal #legend button:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ink);margin-right:5px}
+#portal #legend button:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--ink);margin-right:5px}
 #portal #legend button[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 18%,#161b22);border-color:var(--ink);color:var(--ink)}
 #trend-tools{display:flex;align-items:center;gap:6px;font-size:12px}
 #trend-tools small{margin-right:auto}
@@ -104,10 +123,11 @@ export const portalView = `
 <div id="panels" hidden>
 <section><div class="bar"><h2>섹터 퍼포먼스</h2><small>기간별 정렬 · 섹터 선택 시 추이 보기</small></div>
 <div class="sheet" id="pulse"></div><div class="pager" id="pulse-page"></div></section>
-<section id="history"><div class="bar"><h2>섹터 변동 추이</h2>
+<section id="history"><div class="bar"><h2>섹터 수익률 추이</h2>
 <div class="controls" id="period"></div></div>
-<div id="trend-tools"><small>시작일 100 · 섹터 복수 선택</small><span id="legend-nav"><button id="prev-sector" aria-label="이전 섹터">‹</button> <span id="legend-count"></span> <button id="next-sector" aria-label="다음 섹터">›</button></span><button id="clear-sector">선택 해제</button></div>
-<div id="legend" role="group" aria-label="강조할 섹터"></div><canvas class="plot" id="trend" aria-label="시작일 100 기준 섹터와 코스피·코스닥 비교"></canvas><output id="trend-info"></output></section>
+<div id="trend-tools"><small>기간 시작일 0% · 섹터 복수 선택</small><span id="legend-nav"><button id="prev-sector" aria-label="이전 섹터">‹</button> <span id="legend-count"></span> <button id="next-sector" aria-label="다음 섹터">›</button></span><button id="clear-sector">선택 해제</button></div>
+<div id="trend-body"><canvas class="plot" id="trend" aria-label="시작일 대비 섹터와 코스피·코스닥 수익률"></canvas>
+<aside id="trend-side"><strong id="trend-date"></strong><div id="legend" role="group" aria-label="종가 기준 수익률 순위 및 섹터 선택"></div></aside></div><output id="trend-info"></output></section>
 <section><div class="bar"><h2>섹터 수익률 순위</h2><div class="controls" id="rank-period"></div></div>
 <div class="sheet" id="rank"></div><div class="pager" id="rank-page"></div></section>
 <section><div class="bar"><h2>시가총액 × 5일 변동폭</h2><input type="search" id="find" placeholder="종목명 또는 코드" aria-label="산점도 종목 검색"></div>

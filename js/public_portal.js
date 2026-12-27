@@ -75,9 +75,9 @@
     const scale=Math.min(2,window.devicePixelRatio||1),w=canvas.clientWidth,h=canvas.clientHeight;
     canvas.width=Math.round(w*scale);canvas.height=Math.round(h*scale);
     ctx.scale(scale,scale);
-    const left=58,right=w-26,bottom=h-30,top=18;
+    const left=w<300?46:58,right=w-22,bottom=h-30,top=18;
     const x=t=>left+t*(right-left),y=v=>bottom-(v-min)/(max-min)*(bottom-top);
-    ctx.font='12px system-ui';ctx.lineWidth=1;
+    ctx.font=w<300?'10px system-ui':'12px system-ui';ctx.lineWidth=1;
     ctx.fillStyle='#a9bbce';ctx.strokeStyle='#303b4b';ctx.textAlign='right';
     for(let i=0;i<=5;i++){
       const v=min+(max-min)*i/5;
@@ -85,33 +85,44 @@
       ctx.beginPath();ctx.moveTo(left,y(v));ctx.lineTo(right,y(v));ctx.stroke();
     }
     ctx.textAlign='center';
-    const ticks=w<500?2:5;
+    const ticks=w<240?1:w<500?2:5;
     for(let j=0;j<=ticks;j++)ctx.fillText(labels(j/ticks),x(j/ticks),h-7);
     return {canvas,ctx,x,y,left,right};
   }
   const selected=new Set();
   let legendPage=0;
   function trend(){
-    const sectors=mode().rows.map((s,i)=>({...s,line:s.lines[period],
+    const sectors=mode().rows.map((s,i)=>({...s,line:s.lines[period].map(v=>Math.round((v-100)*100)/100),
       color:'hsl('+((205+i*137.5)%360)+' 85% 70%)'}));
     const indices=Object.values(data.indices).map((values,i)=>{
       const a=values.slice(-period-1);
-      return {name:i?'KOSDAQ':'KOSPI',color:i?'#60d9b2':'#ffb75f',index:true,line:a.map(v=>100*v/a[0])};
+      return {name:i?'KOSDAQ':'KOSPI',color:i?'#60d9b2':'#ffb75f',index:true,line:a.map(v=>100*(v/a[0]-1))};
     });
     const dates=data.dates.slice(-period-1);
-    const legend=$('legend'),history=$('history');
-    const cols=Math.max(2,Math.floor(legend.clientWidth/110));
-    const size=cols*Math.max(1,Math.min(10,Math.floor((history.clientHeight-255)/27)));
+    const legend=$('legend');
+    sectors.sort((a,b)=>(b.line.at(-1)??-Infinity)-(a.line.at(-1)??-Infinity));
+    const narrow=matchMedia('(max-width:620px)').matches;
+    $('trend-date').textContent=data.date.slice(5)+' 종가 · '+period+'일';
+    const height=legend.clientHeight;
+    const size=Math.max(1,Math.floor((height+2)/(narrow?36:19)));
+    legend.style.setProperty('--row',Math.min(30+(narrow?4:0),Math.floor((height+2)/Math.min(size,sectors.length))-2)+'px');
     const count=Math.ceil(sectors.length/size);
     legendPage=Math.min(count-1,legendPage);
-    legend.style.gridTemplateColumns='repeat('+cols+',minmax(0,1fr))';
+
     const toggle=s=>{
       if(selected.has(s.id))selected.delete(s.id);else selected.add(s.id);
       trend();
     };
     legend.replaceChildren(...sectors.slice(legendPage*size,(legendPage+1)*size).map(s=>{
       const b=document.createElement('button');
-      b.style.setProperty('--ink',s.color);b.textContent=b.title=s.name;
+      b.style.setProperty('--ink',s.color);b.title=s.name;
+      const rank=document.createElement('i'),label=document.createElement('span'),value=document.createElement('b');
+      rank.textContent=sectors.indexOf(s)+1;
+      label.textContent=s.name;
+      const ret=s.line.at(-1);
+      value.textContent=fmt(ret);
+      value.style.color=ret>0?'#ff929b':ret<0?'#82bcff':'inherit';
+      b.append(rank,label,value);
       b.setAttribute('aria-pressed',String(selected.has(s.id)));
       b.onclick=()=>{toggle(s);legend.querySelectorAll('button')[sectors.indexOf(s)%size]?.focus({preventScroll:true});};
       return b;
@@ -129,7 +140,7 @@
     const series=[...sectors.filter(s=>!selected.has(s.id)),...indices,...active];
     const values=series.flatMap(s=>s.line).filter(Number.isFinite);
     const {canvas,ctx,x,y,left,right}=plot('trend',Math.min(...values)-1,Math.max(...values)+1,
-      t=>dates[Math.round(t*period)].slice(5),v=>v.toFixed(1));
+      t=>dates[Math.round(t*period)].slice(5),v=>v.toFixed(1)+'%');
     function draw(at,hover){
       ctx.clearRect(left-4,0,right-left+8,canvas.clientHeight-29);
       ctx.strokeStyle='#303b4b';ctx.lineWidth=1;
@@ -152,7 +163,7 @@
         ctx.restore();
       }
       const detail=hover?[hover]:active.slice(-1);
-      $('trend-info').textContent=dates[at]+' · '+[...detail,...indices].map(s=>s.name+' '+(s.line[at]?.toFixed(2)??'—')).join(' / ');
+      $('trend-info').textContent=dates[at]+' · '+[...detail,...indices].map(s=>s.name+' '+fmt(s.line[at])).join(' / ');
     }
     function inspect(e,click){
       const t=Math.max(0,Math.min(1,(e.offsetX-left)/(right-left)))*period;
@@ -245,7 +256,7 @@
     const panels=[...$('panels').children];
     panels.forEach((panel,i)=>{panel.hidden=i!==view;});
     $('weights').hidden=view>2||!data;
-    controls('views',[[0,'퍼포먼스'],[1,'변동 추이'],[2,'수익률 순위'],[3,'산점도'],[4,'산업 지도']],view,i=>{view=i;render();});
+    controls('views',[[0,'퍼포먼스'],[1,'수익률 추이'],[2,'수익률 순위'],[3,'산점도'],[4,'산업 지도']],view,i=>{view=i;render();});
     [...$('views').children].forEach((b,i)=>{b.disabled=!data&&i!==4;});
     [pulse,trend,ranks,scatter,directory][view]();
   }
@@ -259,13 +270,14 @@
     data=await res.json();
     if(data.source!=='data.go.kr/15094808+15094807') throw Error();
     $('asof').textContent=data.date+' 종가 · 공공데이터';
+    $('asof').title='공공데이터포털의 최신 종가입니다. 통상 다음 영업일 13시 이후 공개됩니다.';
     const omitted=data.universe-data.points.length;
     $('coverage').textContent='허브 '+data.universe+'종목 중 '+data.points.length+'종목 표시'+
       (omitted?' · 고가·저가 등 계산에 필요한 거래 기록이 부족한 '+omitted+'종목 제외':'');
     $('weights').hidden=$('panels').hidden=false;
     $('find').oninput=scatter;
-    controls('weights',[['cap','시총가중'],['equal','동일가중']],weight,v=>{weight=v;render();});
-    controls('period',periods.slice(1).map(v=>[v,v+'일']),period,v=>{period=v;trend();});
+    controls('weights',[['cap','시총가중'],['equal','동일가중']],weight,v=>{weight=v;legendPage=0;render();});
+    controls('period',periods.slice(1).map(v=>[v,v+'일']),period,v=>{period=v;legendPage=0;trend();});
     controls('rank-period',[['daily','일간'],['weekly','주간'],['monthly','월간']],ranking,v=>{ranking=v;ranks();});
     controls('highlight',[['all','전체'],['turnover','거래대금 Top 20'],['gain','상승률 Top 20'],['rs','RS Top 20']],highlight,v=>{highlight=v;scatter();});
     render();
