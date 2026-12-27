@@ -78,7 +78,7 @@
       const panel = document.getElementById('bio-filters');
       const en = lang === 'en';
       const chosen = bioSelected.flatMap(set => Array.from(set, bioLabel));
-      panel.querySelector('summary').textContent = (en ? 'Therapeutic areas & technologies' : '치료 분야 · 기술 태그')
+      panel.querySelector('.bio-heading').textContent = (en ? 'Therapeutic areas & technologies' : '치료 분야 · 기술 태그')
         + (chosen.length ? '  ·  ' + chosen.join(', ') + ' (' + bioCompanies().length + ')' : '');
       const options = panel.querySelector('.bio-options');
       options.innerHTML = bioGroups.map((group, i) => {
@@ -111,17 +111,6 @@
         if (views[active]) views[active]();
       };
     }
-    document.addEventListener('click', event => {
-      const panel = document.getElementById('bio-filters');
-      if (panel.open && !event.composedPath().includes(panel)) panel.open = false;
-    });
-    document.addEventListener('keydown', event => {
-      const panel = document.getElementById('bio-filters');
-      if (event.key === 'Escape' && panel.open) {
-        panel.open = false;
-        panel.querySelector('summary').focus();
-      }
-    });
     let selectedChains = new Set(), currentMarket = 'all', searchTerm = '', sortKey = 'quotePosition', sortDir = -1;
 
     function chainMatchesFilter(companyChain, filter) {
