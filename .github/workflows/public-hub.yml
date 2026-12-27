@@ -10,6 +10,22 @@ concurrency:
   group: public-hub
   cancel-in-progress: false
 jobs:
+  coverage:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '22'
+      - run: node --test scripts/history_recovery.test.mjs
+      - name: Check every stock and turnover in the last five published sessions
+        env:
+          DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/check_portal_history.mjs
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest

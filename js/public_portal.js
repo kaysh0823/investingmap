@@ -36,35 +36,36 @@
   }
   function choose(id){
     $('industry').value=id;
-    trend();
-    $('history').scrollIntoView({block:'center'});
+    view=1;render();
   }
   function pulse(){
-    const body=table('pulse',['섹터',...periods.map((n,i)=>n+'일'+(sort===i?(order<0?' ↓':' ↑'):''))]);
+    const [rows,cols]=page('pulse',mode().rows.length,periods.length);
+    const body=table('pulse',['섹터',...periods.map((n,i)=>n+'일'+(sort===i?(order<0?' ↓':' ↑'):'')).slice(...cols)]);
     const head=body.parentElement.tHead.rows[0];
-    periods.forEach((_,i)=>{
+    periods.slice(...cols).forEach((_,i)=>{
       const cell=head.cells[i+1],button=document.createElement('button');
       button.className='sort';button.textContent=cell.textContent;
-      button.onclick=()=>{order=sort===i?-order:-1;sort=i;pulse();};
+      button.onclick=()=>{const key=i+cols[0];order=sort===key?-order:-1;sort=key;pages.pulse[0]=0;pulse();};
       cell.replaceChildren(button);
     });
-    for(const s of [...mode().rows].sort((a,b)=>order*(a.returns[sort]-b.returns[sort]))){
+    for(const s of [...mode().rows].sort((a,b)=>order*(a.returns[sort]-b.returns[sort])).slice(...rows)){
       const row=body.insertRow(),b=document.createElement('button');
       b.className='sort';b.textContent=s.name;b.onclick=()=>choose(s.id);
       row.insertCell().append(b);
-      s.returns.forEach(v=>{const cell=row.insertCell();cell.textContent=fmt(v);heat(cell,v);});
+      s.returns.slice(...cols).forEach(v=>{const cell=row.insertCell();cell.textContent=fmt(v);heat(cell,v);});
     }
   }
   function ranks(){
-    const periods=mode()[ranking];
+    const [rows,cols]=page('rank',mode().rows.length,mode()[ranking].length,true);
+    const periods=mode()[ranking].slice(...cols);
     const names=new Map(mode().rows.map(s=>[s.id,s.name]));
     const body=table('rank',['순위',...periods.map(p=>p.date.slice(2))]);
-    mode().rows.forEach((_,i)=>{
+    mode().rows.slice(...rows).forEach((_,offset)=>{const i=rows[0]+offset;
       const row=body.insertRow();row.insertCell().textContent=i+1;
       for(const p of periods){
         const entry=p.returns[i],cell=row.insertCell();
         if(!entry)continue;
-        cell.textContent=names.get(entry.id)+' '+fmt(entry.value);
+        cell.append(names.get(entry.id),document.createElement('br'),fmt(entry.value));
         heat(cell,entry.value);
       }
     });
@@ -150,13 +151,63 @@
     canvas.onpointermove=canvas.onpointerdown=inspect;
     info(visible.length===1?visible[0].p:null);
   }
-  function render(){pulse();trend();ranks();}
+  let view=0;
+  const pages={};
+  function page(id,total,cols,rank=false){
+    const area=$(id),pager=$(id+'-page');
+    const links=id==='links';
+    const grid=links?Math.max(1,Math.floor(area.clientWidth/215)):1;
+    const size=Math.max(1,Math.floor((area.clientHeight-(links?0:32))/(links?44:rank?40:28)))*grid;
+    const width=Math.max(1,Math.floor((area.clientWidth-(rank?38:area.clientWidth<660?116:146))/(rank?136:84)));
+    const state=pages[id]??=[0,0];
+    pager.replaceChildren();
+    const bounds=[size,width].map((step,i)=>{
+      const count=i?cols:total;
+      const max=Math.max(0,Math.ceil(count/step)-1);
+      state[i]=Math.min(state[i],max);
+      const start=step*state[i],end=Math.min(count,start+step);
+      if(max){
+        const group=document.createElement('div');
+        const label=i?'열':'행';
+        for(const dir of [-1,1]){
+          const b=document.createElement('button');
+          b.textContent=dir<0?'‹':'›';
+          b.setAttribute('aria-label',(dir<0?'이전 ':'다음 ')+label);
+          b.disabled=dir<0?state[i]===0:state[i]===max;
+          b.onclick=()=>{state[i]+=dir;render();};
+          group.append(b);
+          if(dir<0)group.append((links?'지도':label)+' '+(start+1)+'–'+end+'/'+count);
+        }
+        pager.append(group);
+      }
+      return [start,end];
+    });
+    if(links)area.style.gridTemplateColumns='repeat('+grid+', minmax(0,1fr))';
+    return bounds;
+  }
+  function directory(){
+    const items=[...$('maps').querySelectorAll('a')];
+    const [rows]=page('links',items.length,0);
+    $('links').replaceChildren(...items.slice(...rows).map(a=>a.cloneNode(true)));
+  }
+  function render(){
+    const panels=[...$('panels').children];
+    panels.forEach((panel,i)=>{panel.hidden=i!==view;});
+    $('weights').hidden=view>2||!data;
+    controls('views',[[0,'퍼포먼스'],[1,'변동 추이'],[2,'수익률 순위'],[3,'산점도'],[4,'산업 지도']],view,i=>{view=i;render();});
+    [...$('views').children].forEach((b,i)=>{b.disabled=!data&&i!==4;});
+    [pulse,trend,ranks,scatter,directory][view]();
+  }
+
   async function start(){
+    $('show-login').onclick=()=>$('auth').showModal();
+    $('close-login').onclick=()=>$('auth').close();
+    window.addEventListener('resize',()=>{if(!$('panels').hidden)render();});
     const res=await fetch('/public/market.json',{credentials:'omit',redirect:'error'});
     if(!res.ok)throw Error();
     data=await res.json();
     if(data.source!=='data.go.kr/15094808+15094807') throw Error();
-    $('asof').textContent=data.date+' 종가 기준 · 공공데이터 · 로그인하면 개인 대시보드로 전환됩니다.';
+    $('asof').textContent=data.date+' 종가 · 공공데이터';
     const omitted=data.universe-data.points.length;
     $('coverage').textContent='허브 '+data.universe+'종목 중 '+data.points.length+'종목 표시'+
       (omitted?' · 고가·저가 등 계산에 필요한 거래 기록이 부족한 '+omitted+'종목 제외':'');
@@ -167,11 +218,10 @@
     controls('period',periods.slice(1).map(v=>[v,v+'일']),period,v=>{period=v;trend();});
     controls('rank-period',[['daily','일간'],['weekly','주간'],['monthly','월간']],ranking,v=>{ranking=v;ranks();});
     controls('highlight',[['all','전체'],['turnover','거래대금 Top 20'],['gain','상승률 Top 20'],['rs','RS Top 20']],highlight,v=>{highlight=v;scatter();});
-    render();scatter();
-    window.addEventListener('resize',()=>{trend();scatter();});
+    render();
   }
   start().catch(()=>{
-    $('panels').hidden=$('weights').hidden=true;
-    $('asof').textContent='현재 공개 차트 데이터를 불러올 수 없습니다. 잠시 후 다시 시도해 주세요.';
+    data=null;view=4;$('panels').hidden=false;render();
+    $('asof').textContent='공개 데이터 갱신 대기 중';
   });
 })();

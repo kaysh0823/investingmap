@@ -7,7 +7,7 @@ export const portalStyle = `
 #portal button,#portal select,#portal input{font-size:14px;padding:7px 10px;background:#212b38;color:#e6edf3;border:1px solid #364455;border-radius:7px}
 #portal button[aria-pressed=true]{background:#83c4ff;color:#071627;font-weight:700}
 #portal .controls{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
-#portal .scroll{overflow:auto;max-height:460px;scrollbar-color:#465465 #161b22}
+
 #portal table{border-spacing:3px;width:100%;white-space:nowrap;font-variant-numeric:tabular-nums;font-size:13px;text-align:right}
 #portal td,#portal th{padding:7px 10px;border-radius:4px}
 #portal th{position:sticky;top:0;background:#161b22;color:#abbcd0;z-index:1}
@@ -24,23 +24,85 @@ export const portalStyle = `
 #portal .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px}
 #portal [hidden]{display:none}
 @media(max-width:560px){#portal section{padding:12px}#portal td,#portal th{padding:6px}#portal .plot{height:280px}}
+
+[hidden]{display:none!important}
+body{height:100vh;height:100dvh;display:flex;flex-direction:column;line-height:1.35}
+main,header{width:min(1320px,96%);margin:0 auto}
+header{padding:10px 0;gap:12px}header small{margin-right:auto}
+header button{padding:6px 16px;font-size:14px}
+main,#portal,#panels,#panels>section{display:flex;flex:1;min-height:0;flex-direction:column}
+dialog{color:inherit;background:#161b22;border:1px solid #465465;border-radius:16px;padding:26px;max-width:96vw}
+dialog::backdrop{background:#040910bd}
+#close-login{position:absolute;top:4px;right:4px;background:none;color:white;padding:0 9px;font-size:23px}
+.intro{flex-direction:column;margin:auto;gap:12px;padding:12px 0;align-items:stretch}
+.intro h1{font-size:22px}.intro p{font-size:13px}
+form{width:100%}
+#portal{margin:0;gap:8px;padding:8px 0}
+#portal .bar{margin:0;gap:6px}
+#portal section{margin:0;padding:12px;gap:7px}
+#portal #views{display:grid;grid-template-columns:repeat(5,1fr)}
+#portal #views button{font-weight:650}
+#portal .sheet,#links{flex:1;min-height:0}
+#portal table{border-spacing:2px;font-size:13px;table-layout:fixed}
+#portal table td,#portal table th{padding:0 4px;height:26px;text-align:center}
+#portal .pulse th:first-child{width:146px}
+#portal .rank th:first-child{width:38px}
+#portal .rank td{white-space:normal;word-break:keep-all;font-size:12px;height:38px}
+#portal .sort{padding:2px 3px;font-size:inherit}
+#portal .pager{display:flex;justify-content:center;align-items:center;gap:12px;min-height:30px}
+#portal .pager div{display:flex;align-items:center;gap:8px;font-size:13px}
+#portal .pager button{padding:3px 10px}
+#portal .pager button:disabled{opacity:.4;cursor:default}
+#portal .plot{height:0;min-height:0;flex:1;touch-action:none}
+#portal footer{text-align:center;line-height:1.35;font-size:12px}
+#links{display:grid;gap:6px;align-content:start}
+#links a{background:#212b38;border-radius:6px;border:0;padding:0 10px;height:38px;font-size:14px;text-decoration:none;color:#e6edf3}
+#links a:hover{background:#304362}
+#portal button:hover{border-color:#79baff}
+#portal output{margin:0;min-height:38px}
+#portal br{display:none}
+@media(max-width:680px),(max-height:530px){
+header{padding:5px 0}header a{font-size:17px}header small,#pulse-help{display:none}
+#portal{gap:5px;padding:5px 0}#portal section{padding:7px;gap:4px}
+#portal #views{gap:3px}#portal #views button{padding:7px 0}
+#portal button,#portal select,#portal input,#portal .bar p,#portal small,#portal .legend,#portal output{font-size:12px}
+#portal button,#portal select,#portal input{padding:4px 6px}
+#portal h2{font-size:15px}#portal .controls{gap:3px}#portal footer{font-size:10px}
+#portal .pulse th:first-child{width:116px}#portal table{font-size:12px}
+#portal .pager{gap:8px}#portal .pager div{gap:4px;font-size:12px}
+#portal .pager button{padding:4px 8px}
+#portal .rank th:first-child{width:30px}
+#portal .rank td{font-size:11px;line-height:1.35}
+#portal .sort{font-size:11px;padding:1px 0}
+#portal output{min-height:34px}
+#portal .legend{gap:8px}
+}
+@media(max-height:480px){
+header{position:absolute;top:2px;right:2%;width:auto;padding:0;border:0}header a{display:none}
+#portal>.bar{padding-right:85px}
+#portal #views button{padding:3px 0}
+#portal section{padding:4px 7px}#portal .bar small,#portal #coverage+br+small{display:none}
+#portal footer{font-size:10px}
+.intro p{display:none}
+}
 `;
 export const portalView = `
 <div id="portal">
 <div class="bar"><p id="asof" role="status">공공데이터 종가를 불러오는 중입니다.</p>
 <div id="weights" class="controls" hidden></div></div>
+<div class="controls" id="views" aria-label="허브 메뉴"></div>
 <div id="panels" hidden>
-<section><div class="bar"><h2>섹터 퍼포먼스</h2><small>기간을 눌러 정렬 · 섹터를 눌러 추이 보기</small></div>
-<div class="scroll" id="pulse"></div></section>
+<section><div class="bar"><h2>섹터 퍼포먼스</h2><small>기간별 정렬 · 섹터 선택 시 추이 보기</small></div>
+<div class="sheet" id="pulse"></div><div class="pager" id="pulse-page"></div></section>
 <section id="history"><div class="bar"><h2>섹터 변동 추이</h2><select id="industry" aria-label="비교 섹터"></select>
 <div class="controls" id="period"></div></div>
 <div class="legend" id="legend"></div><canvas class="plot" id="trend" aria-label="시작일 100 기준 섹터와 코스피·코스닥 비교"></canvas><output id="trend-info"></output></section>
 <section><div class="bar"><h2>섹터 수익률 순위</h2><div class="controls" id="rank-period"></div></div>
-<div class="scroll" id="rank"></div></section>
+<div class="sheet" id="rank"></div><div class="pager" id="rank-page"></div></section>
 <section><div class="bar"><h2>시가총액 × 5일 변동폭</h2><input type="search" id="find" placeholder="종목명 또는 코드" aria-label="산점도 종목 검색"></div>
 <div class="controls" id="highlight"></div><canvas class="plot" id="scatter" aria-label="가로축 5일 고저 변동폭, 세로축 시가총액 로그 눈금"></canvas>
 <output id="point-info"></output><small id="coverage"></small><br><small>최근 5거래일 고저 차이 ÷ 기준 종가 · 시가총액은 로그 눈금 · 수급 정보는 로그인 후 제공</small></section>
+<section id="directory"><div class="bar"><h2>산업별 지도</h2><small>로그인 후 상세 지도 열기</small></div><div id="links"></div><div class="pager" id="links-page"></div></section>
 </div>
-<footer>출처 · 금융위원회 <a href="https://www.data.go.kr/data/15094808/openapi.do">주식시세정보</a> 및 <a href="https://www.data.go.kr/data/15094807/openapi.do">지수시세정보</a> (한국거래소 제공) · <a href="https://www.kogl.or.kr/info/licenseType1.do">공공누리 제1유형</a> · 제3자 권리 포함 자료의 저작권 표시 및 동일조건 변경허락을 따릅니다.<br>
-Investing Map이 산업별로 분류하고 전일 기준가로 가격 변동을 보정해 집계한 통계입니다. 다음 영업일 오후 1시 이후 갱신되며 장중 시세와 다를 수 있습니다.</footer>
+<footer>출처 · 금융위원회 <a href="https://www.data.go.kr/data/15094808/openapi.do">주식시세정보</a> 및 <a href="https://www.data.go.kr/data/15094807/openapi.do">지수시세정보</a> (한국거래소 제공) · <a href="https://www.kogl.or.kr/info/licenseType1.do">공공누리 제1유형</a> · 저작권 표시·동일조건 변경허락 · Investing Map 가공</footer>
 </div><script defer src="/js/public_portal.js"></script>`;
