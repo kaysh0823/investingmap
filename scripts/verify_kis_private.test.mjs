@@ -43,13 +43,14 @@ function visit(path,options={},env=secrets) {
 const post=(password,next,source=origin)=>({
   method:'POST',headers:{origin:source},body:new URLSearchParams({password,next}),
 });
-test('public hub contains the original menu but no scripts or data',async()=>{
+test('public hub contains the original menu and only the public chart script',async()=>{
   const {readFileSync}=await import('node:fs');
   const html=await (await visit('/')).text();
   const links=[...readFileSync('index.html','utf8').matchAll(/class="hub-card"[^>]+href="([^?]+)/g)];
   assert.ok(links.length>=29);
   for(const [,path] of links) assert.ok(html.includes('next=/'+path.replace('.html','')+'#login'),path);
-  assert.doesNotMatch(html,/<script|\/data\/|\/api\/|name="username"/i);
+  assert.deepEqual(html.match(/<script[^>]*>/g),['<script defer src="/js/public_portal.js">']);
+  assert.doesNotMatch(html,/(?:src|href)="\/(?:data|api)\/|name="username"/i);
   assert.match(html,/type="password"/);
 });
 test('private paths fail closed, automation still works',async()=>{

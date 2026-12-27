@@ -1,4 +1,4 @@
-import { files, privateAsset, publish } from './lib/private_assets.mjs';
+import { archivePath, portalPath, files, privateAsset, publish } from './lib/private_assets.mjs';
 import { publicHub, destination } from './lib/public_hub.mjs';
 
 const encoder = new TextEncoder();
@@ -43,7 +43,7 @@ function redirect(location, token) {
 function hub(next, error=false) {
   return new Response(publicHub(next,error),{status:error?401:200,headers:{
     ...headers,'Content-Type':'text/html; charset=utf-8',
-    'Content-Security-Policy':"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   }});
 }
 
@@ -56,6 +56,20 @@ export async function onRequest({request,env,next}) {
   if (path === '/_private/publish') {
     if (!automation || request.method !== 'POST') return reject(404);
     return publish(env.PRIVATE_DB,request);
+  }
+  if (path===archivePath && !automation) return reject(404);
+  if (read && (path===portalPath || path===archivePath)) {
+    const {results}=await env.PRIVATE_DB.prepare(
+      'SELECT payload FROM snapshots WHERE name=? ORDER BY part').bind(path).all();
+    if (!results.length) return reject(503);
+    return new Response(request.method==='HEAD'?null:results.map(r=>r.payload).join(''),{
+      headers:{...headers,'Content-Type':'application/json; charset=utf-8'},
+    });
+  }
+  if (read && path==='/js/public_portal.js') {
+    const script=await env.ASSETS.fetch(new Request(url.origin+path,{method:request.method}));
+    if (!script.ok||!script.headers.get('content-type')?.includes('javascript')) return reject(404);
+    return new Response(script.body,{headers:{...headers,'Content-Type':'text/javascript; charset=utf-8'}});
   }
   if (path==='/login' || path==='/logout') {
     if (read && path==='/login') return hub(destination(url.searchParams.get('next')));

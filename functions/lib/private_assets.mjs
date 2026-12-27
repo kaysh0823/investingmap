@@ -1,3 +1,5 @@
+export const archivePath='/_private/portal-history';
+export const portalPath='/public/market.json';
 export const files = new Set(['hub_return_refs','hub_rs_snapshot','hub_sector_returns',
   'hub_volatility_snapshot','hub_valuation_snapshot','hub_bb_score','hub_after_hours',
   'fx_usdkrw'].map(n => '/data/' + n + '.json'));
@@ -21,7 +23,12 @@ export async function publish(db, request) {
   const docs = await request.json();
   const statements = [];
   for (const [name, body] of Object.entries(docs)) {
-    if (!files.has(name) || typeof body !== 'string' || !JSON.parse(body)) return new Response(null,{status:400});
+    if ((!files.has(name) && name!==portalPath && name!==archivePath) || typeof body !== 'string' || !JSON.parse(body)) return new Response(null,{status:400});
+    if(name===portalPath){
+      const data=JSON.parse(body);
+      if(data?.source!=='data.go.kr/15094808+15094807'||!data.modes?.cap||!data.modes?.equal||
+         !Array.isArray(data.points)||!data.points.length) return new Response(null,{status:400});
+    }
     const version = crypto.randomUUID();
     statements.push(db.prepare('DELETE FROM snapshots WHERE name=?').bind(name));
     // D1 rows have a size limit. Avoid splitting a UTF-16 surrogate pair.

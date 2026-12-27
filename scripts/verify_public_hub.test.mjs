@@ -1,0 +1,91 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
+import {timingSafeEqual} from 'node:crypto';
+import {chartSnapshot,indexHistory,stockDay} from './lib/portal_hub.mjs';
+import {onRequest} from '../functions/_middleware.js';
+import {files,portalPath} from '../functions/lib/private_assets.mjs';
+crypto.subtle.timingSafeEqual??=timingSafeEqual;
+const hub=JSON.parse(readFileSync('data/hub_index.json','utf8'));
+const dates=Array.from({length:275},(_,i)=>new Date(Date.UTC(2024,0,1+i*1.5)).toISOString().slice(0,10).replaceAll('-',''));
+const indices=indexHistory(dates.flatMap((basDt,i)=>['코스피','코스닥'].map(idxNm=>({basDt,idxNm,clpr:100+i}))));
+const tickers=[...new Set(Object.values(hub.sectors).flatMap(s=>s.companies.map(c=>c.ticker)))];
+function row(basDt,srtnCd,i) {
+  const clpr=100+i;
+  return {basDt,srtnCd,itmsNm:'공개종목',mrktCtg:'KOSPI',clpr,vs:1,hipr:clpr+1,lopr:clpr-1,
+    lstgStCnt:100,mrktTotAmt:100*clpr,trPrc:200};
+}
+function fixture(){
+  const days=dates.map((date,i)=>stockDay(tickers.map(code=>row(date,code,i)),date));
+  return chartSnapshot(hub,indices,days);
+}
+test('all 29 sectors, four panels, 12 months and both weightings use only portal prices',()=>{
+  const data=fixture();
+  for(const m of Object.values(data.modes)){
+    assert.equal(m.rows.length,29);
+    for(const r of m.rows){
+      assert.equal(r.lines[200].length,201);
+      assert.equal(r.lines[5][0],100);
+      assert.equal(r.returns[1],1.36);
+      assert.equal(r.lines[5].at(-1),101.36);
+    }
+    for(const p of ['daily','weekly','monthly']) assert.equal(m[p].length,12);
+    assert.equal(m.daily[0].returns.length,29);
+  }
+  assert.equal(data.points.length,tickers.length);
+  assert.equal(data.points[0].range,1.6);
+  assert.equal(data.points[0].turnover,1000);
+  assert.ok(data.points.every(p=>p.name==='공개종목'&&p.cap===37400));
+  assert.doesNotMatch(JSON.stringify(data),/mcapWon|foreign|institution|SITE_CHECK/);
+});
+test('incomplete, wrong-date and inconsistent data fail closed',()=>{
+  assert.throws(()=>indexHistory([{basDt:dates[0],idxNm:'코스피',clpr:100}]));
+  const bar=row(dates[0],'005930',0);
+  assert.throws(()=>stockDay([bar],dates[1]));
+  assert.throws(()=>stockDay([{...bar,mrktTotAmt:2}],dates[0]));
+  assert.throws(()=>stockDay([bar,bar],dates[0]));
+  assert.throws(()=>chartSnapshot(hub,[],[]));
+});
+test('only the exact public snapshot is served without credentials, never a private fallback',async()=>{
+  const env={PRIVATE_DB:{prepare:()=>({bind:key=>({all:async()=>{
+    assert.equal(key,portalPath);
+    return {results:[]};
+  }})})}};
+  const visit=path=>onRequest({request:new Request('https://example.org'+path),env});
+  assert.equal((await visit(portalPath)).status,503);
+  assert.equal((await visit('/_private/portal-history')).status,404);
+  for(const name of [...files,'/public/market.json/','/api/hub_sectors','/js/hub_dashboard.js']){
+    assert.equal((await visit(name)).status,401);
+  }
+  const html=await (await visit('/')).text();
+  for(const id of ['pulse','trend','rank','scatter']) assert.ok(html.includes('id="'+id+'"'));
+  const script=readFileSync('js/public_portal.js','utf8');
+  assert.doesNotMatch(script,/\/api\/|\/data\/|innerHTML|localStorage/);
+});
+
+test('public readback and authenticated archive stay separate after chunked publishing',async()=>{
+  const rows=new Map();
+  const env={SITE_CHECK_TOKEN:'machine',PRIVATE_DB:{
+    prepare(sql){return {bind(name,part,payload,version){
+      return {
+        apply(){
+          if(sql.startsWith('DELETE'))rows.set(name,[]);
+          else rows.get(name)[part]={payload};
+        },
+        async all(){return {results:rows.get(name)??[]};}
+      };
+    }};},
+    async batch(actions){actions.forEach(a=>a.apply());}
+  }};
+  const auth={'X-Site-Check':'machine'};
+  const visit=(url,options={})=>onRequest({request:new Request('https://example.org'+url,options),env});
+  const archive='/_private/portal-history';
+  const market=JSON.stringify(fixture());
+  const history=JSON.stringify('internal'.repeat(41000));
+  const body=JSON.stringify({[portalPath]:market,[archive]:history});
+  assert.equal((await visit('/_private/publish',{method:'POST',body})).status,404);
+  assert.equal((await visit('/_private/publish',{method:'POST',headers:auth,body})).status,204);
+  assert.equal(await (await visit(portalPath)).text(),market);
+  assert.equal((await visit(archive)).status,404);
+  assert.equal(await (await visit(archive,{headers:auth})).text(),history);
+});
