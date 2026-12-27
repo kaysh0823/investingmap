@@ -1316,7 +1316,7 @@
         }, OHLC_FETCH_TIMEOUT_MS);
       }
       return fetch(ohlcApiUrl(code, requestRange, interval), {
-        credentials: 'omit',
+        credentials: 'same-origin',
         signal: ctrl ? ctrl.signal : undefined,
       })
         .then(function (res) {
@@ -2029,7 +2029,7 @@
         // of daily source bars, regardless of the selected display range.
         var requestRange = state.interval === 'weekly' ? '5y' : range;
         var ohlcP = fetchOhlcJson(code, requestRange, state.interval);
-        var quotesP = fetch(quotesApiUrl(code), { credentials: 'omit' })
+        var quotesP = fetch(quotesApiUrl(code), { credentials: 'same-origin' })
           .then(function (res) {
             if (!res.ok) return null;
             return res.json();

@@ -1,3 +1,4 @@
+import { privateAsset } from './private_assets.mjs';
 /**
  * Shared return inputs for /api/quotes, /api/hub_sectors, calendar tip, sync intraday.
  *
@@ -220,7 +221,7 @@ export async function loadCachedReturnRefs(request, env, refsOverride = null) {
     }
     let res;
     if (env && env.ASSETS) {
-      res = await env.ASSETS.fetch(new Request(url, { headers }));
+      res = await privateAsset(env, new Request(url, { headers }));
     } else {
       res = await fetch(url.toString(), {
         headers,

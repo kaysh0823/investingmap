@@ -72,7 +72,11 @@ function unique1dYTickLabels(domain, tickCount = 7) {
 
 async function fetchJson(base, apiPath) {
   const url = `${base}${apiPath}`;
-  const res = await fetch(url, { headers: { Accept: 'application/json' } });
+  const headers = { Accept: 'application/json' };
+  if (new URL(url).origin === 'https://www.investingmap.kr' && process.env.SITE_CHECK_TOKEN) {
+    headers['X-Site-Check'] = process.env.SITE_CHECK_TOKEN;
+  }
+  const res = await fetch(url, { headers, redirect: 'error' });
   if (!res.ok) {
     const body = await res.text().catch(() => '');
     throw new Error(`${apiPath} → ${res.status}: ${body.slice(0, 200)}`);

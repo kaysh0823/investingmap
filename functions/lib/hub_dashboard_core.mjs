@@ -1,3 +1,4 @@
+import { privateAsset } from './private_assets.mjs';
 /**
  * Hub dashboard aggregation: sector mcap-weighted 1Y return + top-10 price position.
  */
@@ -668,7 +669,7 @@ export async function loadHubIndexFromRequest(request, env) {
   const url = new URL('/data/hub_index.json', request.url);
   let res;
   if (env && env.ASSETS) {
-    res = await env.ASSETS.fetch(new Request(url));
+    res = await privateAsset(env, new Request(url));
   } else {
     res = await fetch(url.toString(), { cf: { cacheTtl: 300 } });
   }
@@ -680,7 +681,7 @@ export async function loadHubQuoteSnapshotFromRequest(request, env) {
   const url = new URL('/data/hub_quote_snapshot.json', request.url);
   let res;
   if (env && env.ASSETS) {
-    res = await env.ASSETS.fetch(new Request(url));
+    res = await privateAsset(env, new Request(url));
   } else {
     res = await fetch(url.toString(), { cf: { cacheTtl: 300 } });
   }
@@ -702,7 +703,7 @@ export async function loadHubRsSnapshotFromRequest(request, env) {
   const url = new URL('/data/hub_rs_snapshot.json', request.url);
   let res;
   if (env && env.ASSETS) {
-    res = await env.ASSETS.fetch(new Request(url));
+    res = await privateAsset(env, new Request(url));
   } else {
     res = await fetch(url.toString(), { cf: { cacheTtl: 300 } });
   }
@@ -719,7 +720,7 @@ export async function loadHubReturnRefsFromRequest(request, env) {
   const url = new URL('/data/hub_return_refs.json', request.url);
   let res;
   if (env && env.ASSETS) {
-    res = await env.ASSETS.fetch(new Request(url));
+    res = await privateAsset(env, new Request(url));
   } else {
     res = await fetch(url.toString(), { cf: { cacheTtl: 300 } });
   }

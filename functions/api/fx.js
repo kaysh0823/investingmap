@@ -1,3 +1,4 @@
+import { privateAsset } from '../lib/private_assets.mjs';
 /**
  * Cloudflare Pages Function: GET /api/fx
  * Live USD/KRW from Naver Finance; shape matches data/fx_usdkrw.json.
@@ -21,10 +22,10 @@ function jsonResponse(ch, body, cacheTag, maxAge = CACHE_MAX_AGE) {
   });
 }
 
-async function loadStaticFxFallback(request) {
+async function loadStaticFxFallback(request, env) {
   try {
     const url = new URL('/data/fx_usdkrw.json', request.url);
-    const res = await fetch(url.toString());
+    const res = await privateAsset(env, new Request(url));
     if (!res.ok) return null;
     const j = await res.json();
     if (j && typeof j.rate === 'number' && j.rate > 500 && j.rate < 5000) {
@@ -69,7 +70,7 @@ export async function onRequest(context) {
     if (stale && typeof stale.rate === 'number') {
       return jsonResponse(ch, stale, 'STALE', CACHE_MAX_AGE * 6);
     }
-    const fileFallback = await loadStaticFxFallback(request);
+    const fileFallback = await loadStaticFxFallback(request, context.env);
     if (fileFallback) {
       return jsonResponse(ch, fileFallback, 'FILE', 300);
     }

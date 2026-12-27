@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   refresh:
@@ -22,6 +22,11 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: '22'
+
+      - name: Restore private snapshots
+        env:
+          SITE_CHECK_TOKEN: ${{ secrets.SITE_CHECK_TOKEN }}
+        run: node scripts/private_snapshots.mjs restore
 
       - name: Install dependencies
         run: |
@@ -53,27 +58,8 @@ jobs:
           node scripts/build_hub_volatility_snapshot.mjs
           node scripts/build_hub_bb_score.mjs
 
-      - name: Commit and push
+      - name: Publish snapshots to private DB
+        env:
+          SITE_CHECK_TOKEN: ${{ secrets.SITE_CHECK_TOKEN }}
         run: |
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add data/hub_return_refs.json data/hub_rs_snapshot.json data/hub_sector_returns.json data/hub_volatility_snapshot.json data/hub_bb_score.json
-          if git diff --staged --quiet; then
-            echo "No changes to commit."
-            exit 0
-          fi
-          git commit -m "chore: refresh hub_return_refs + hub_rs_snapshot + hub_sector_returns + hub_volatility_snapshot + hub_bb_score"
-          git push
-
-      - name: Confirm Cloudflare published return refs
-        run: |
-          set -euo pipefail
-          EXPECT="$(node --input-type=module -e "import fs from 'fs'; const j=JSON.parse(fs.readFileSync('data/hub_return_refs.json','utf8')); process.stdout.write(String(j.recentDd||''))")"
-          echo "expect recentDd=$EXPECT — waiting 5 minutes for Cloudflare"
-          sleep 300
-          LIVE="$(curl -fsS --max-time 30 https://investingmap.kr/data/hub_return_refs.json | node --input-type=module -e "let s=''; process.stdin.on('data',d=>s+=d); process.stdin.on('end',()=>{ const j=JSON.parse(s); process.stdout.write(String(j.recentDd||'')); })")"
-          echo "live recentDd=$LIVE"
-          if [ "$LIVE" != "$EXPECT" ]; then
-            echo "::error::Cloudflare hub_return_refs recentDd=$LIVE expected=$EXPECT (deploy failed or stale)"
-            exit 1
-          fi
+          node scripts/private_snapshots.mjs refs
