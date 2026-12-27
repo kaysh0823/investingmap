@@ -138,7 +138,7 @@ async function fetchHistoryMaxTradeDate(config) {
   return String(rows[0].trade_date).slice(0, 10);
 }
 
-const TRUSTED_HISTORY_SOURCES = new Set(['apihub', 'mdcstat', 'backfill', 'naver_regular_close']);
+const TRUSTED_HISTORY_SOURCES = new Set(['kis_close', 'kis_final', 'apihub', 'mdcstat', 'backfill', 'naver_regular_close']);
 
 /**
  * Reject tip build when hub coverage/source quality on the anchor day is poor.
@@ -368,7 +368,7 @@ async function main() {
   }
 
   let ohlcByTicker = new Map();
-  try {
+  if (env.MARKET_PROVIDER !== 'kis') try {
     const { fetchKrxDailyOhlc } = await import('../functions/lib/krx_daily_ohlc.mjs');
     ohlcByTicker = await fetchKrxDailyOhlc(recentDd, env);
     console.log(`MDCSTAT01501 list_shrs rows for ${recentDd}: ${ohlcByTicker.size}`);

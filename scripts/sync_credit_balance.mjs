@@ -19,9 +19,9 @@ import {
 } from '../functions/lib/kis_credit_balance.mjs';
 
 const UPSERT_BATCH = 1000;
-/** KIS real-account limit is 20 req/s; stay under it across workers. */
-const MIN_REQUEST_GAP_MS = 70;
-const DEFAULT_CONCURRENCY = 6;
+/** Reserve shared capacity for tradingKRX and intraday quotes. */
+const MIN_REQUEST_GAP_MS = 350;
+const DEFAULT_CONCURRENCY = 1;
 
 function parseArgs(argv) {
   const out = { pages: 1, tickers: null, dryRun: false, resume: false, concurrency: DEFAULT_CONCURRENCY };

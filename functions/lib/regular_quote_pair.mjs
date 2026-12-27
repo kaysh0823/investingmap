@@ -38,6 +38,6 @@ export function regularQuotePair(row, anchorDd, now = new Date(), { maxAgeMs = R
 export function naverRegularQuotePair(quote, anchorDd, now = new Date(), opts) {
   if (quote?.overMarket || ['preMarket', 'afterMarket'].includes(quote?.marketSessionType)) return null;
   const pair = quote?.regularQuote;
-  if (pair?.source !== 'naver-basic' || positive(quote?.last) !== positive(pair?.last)) return null;
+  if (!['naver-basic','kis'].includes(pair?.source) || positive(quote?.last) !== positive(pair?.last)) return null;
   return regularQuotePair(pair, anchorDd, now, opts);
 }

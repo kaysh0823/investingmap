@@ -954,6 +954,11 @@
       : liveSession
         ? labels.basisLive(dd)
         : labels.basisClose(dd);
+    if (snapshot && snapshot.fyBasisDate) {
+      var fy = formatDash(snapshot.fyBasisDate);
+      base = base.replace('KRX 12021', 'FY ' + fy);
+      if (base.indexOf(fy) < 0) base += ' · FY ' + fy;
+    }
     if (!marketRsLoaded() && labels.marketRsPending) {
       hint.textContent = base + ' · ' + labels.marketRsPending;
     } else {

@@ -1,3 +1,5 @@
+import { client } from './lib/kis_market.mjs';
+import { sessionBars, overlayQuotes, saveSession } from './lib/kis_session.mjs';
 /**
  * Sync hub-listed tickers: Naver quotes + KRX returns/RS → Supabase stock_quotes_latest,
  * then sector_mcap_daily / intraday-aligned sector returns → sector_returns
@@ -442,9 +444,8 @@ export function toSupabaseRow(ticker, naver, krx, asOf, regularSession, _marketC
     _naverMarketClosed: naver?.marketClosed ?? null,
   };
 
-  // Persist session_* only on regular-session (A) sync. Post-15:30 (B) omits
-  // these keys so merge-duplicates keeps the last regular values (no NXT/aftermarket).
-  if (regularSession) {
+  // Persist regular prints and verified auction snapshots only.
+  if (regularSession || naver?.kisClose) {
     row.session_open = sessionOpen;
     row.session_high = sessionHigh;
     row.session_low = sessionLow;
@@ -2307,6 +2308,7 @@ async function upsertMarketIndexRows(table, rows, supabaseUrl, serviceKey, confl
 
 /** Market-index failures are intentionally isolated from the stock quote sync. */
 async function syncMarketIndices({
+  kis,
   env,
   authKey,
   session,
@@ -2343,7 +2345,9 @@ async function syncMarketIndices({
       const basDd = tradeDateDash.replace(/-/g, '');
       let day;
       try {
-        day = await fetchKrxMarketIndexDay(authKey || env, basDd);
+        day = env.MARKET_PROVIDER === 'kis'
+          ? await kis.indices(tradeDateDash)
+          : await fetchKrxMarketIndexDay(authKey || env, basDd);
       } catch (error) {
         console.warn(`  KRX market index close failed: ${error.message || error}`);
         const fallback = await fetchNaverMarketIndices();
@@ -2423,7 +2427,14 @@ async function main() {
   const krxResult = await loadKrxQuotes(authKey, supabaseCfg);
 
   // Naver's page marker is the source of truth for holiday detection.
+  const useKis = env.MARKET_PROVIDER === 'kis';
+  const kis = useKis ? client(env) : null;
   const consensus = deriveNaverTradeConsensus(naverResult.quotes);
+  if (useKis && !consensus.tradeDate) {
+    if (!await kis.daily('005930',todayYmdDash)) throw Error('No verified trading date');
+    consensus.tradeDate=todayYmdDash;
+    consensus.marketClosed=!clockRegular;
+  }
   const session = resolveNaverSession({
     clockRegular,
     tradeDate: consensus.tradeDate,
@@ -2431,6 +2442,17 @@ async function main() {
     todayYmdDash,
   });
   const regularSession = session.regularSession;
+  let kisBars = new Map();
+  if (useKis && consensus.tradeDate === todayYmdDash) {
+    try {
+      kisBars = await sessionBars(env,kis,todayYmdDash,tickers,regularSession,syncSlot);
+      overlayQuotes(naverResult.quotes,kisBars,regularSession,todayYmdDash);
+      console.log('KIS coverage',kisBars.size);
+    } catch(error) {
+      if (!regularSession) throw error;
+      console.warn('::warning::KIS intraday unavailable, using existing feed');
+    }
+  }
   const asOf = session.regularSession ? new Date().toISOString() : tradeDateToAsOf(session.tradeDate);
   console.log(
     `  naverTradeDate=${consensus.tradeDate || 'n/a'} naverMarketClosed=${consensus.marketClosed} ` +
@@ -2633,7 +2655,10 @@ async function main() {
       `  history session close: skip (slot=${syncSlot}; intraday does not write stock_price_history)`,
     );
   } else {
-    histResult = await upsertSessionCloseHistory(
+    if (useKis) {
+      if (historyTradeDateDash === todayYmdDash && !regularSession && sessionClosedForHistory)
+        histResult = await saveSession(env,kisBars,historyTradeDateDash);
+    } else histResult = await upsertSessionCloseHistory(
       rows,
       historyTradeDateDash,
       sessionClosedForHistory,
@@ -2647,8 +2672,8 @@ async function main() {
   // Past sessions only. Today's bar stays on the session-close path until apihub is T+1.
   // This finishes before the workflow refs chain (return refs → RS → sector → volatility → BB).
   if (syncSlot === 'post_close' || syncSlot === 'post_close_retry') {
-    await reconcileMarketplace(supabaseUrl, serviceKey, todayYmdDash, env);
-    await reconcileRecentHistoryWithApihub({
+    if (!useKis) await reconcileMarketplace(supabaseUrl, serviceKey, todayYmdDash, env);
+    if (authKey) await reconcileRecentHistoryWithApihub({
       supabaseUrl,
       serviceKey,
       authKey,
@@ -2690,7 +2715,7 @@ async function main() {
     historyTradeDateDash || todayYmdDash,
     tickers,
   );
-  await repairHubHistoryGapsForRecentSessions({
+  if (authKey) await repairHubHistoryGapsForRecentSessions({
     authKey,
     supabaseUrl,
     serviceKey,
@@ -2818,6 +2843,7 @@ async function main() {
   }
 
   await syncMarketIndices({
+    kis,
     env,
     authKey,
     session,

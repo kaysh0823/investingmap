@@ -203,6 +203,7 @@ async function loadFyQuotes(config, tradeDateDash, env) {
         dps: row.dps,
         close: row.close,
       });
+      if(row.source?.startsWith('fy@'))quotes[t].fyAsOf=row.source.slice(3);
     }
     if (Object.keys(quotes).length >= MIN_UNIVERSE) return quotes;
     console.warn(
@@ -212,6 +213,7 @@ async function loadFyQuotes(config, tradeDateDash, env) {
     console.warn(`valuation table read failed: ${e.message || e} — falling back to KRX fetch`);
   }
 
+  if (env.MARKET_PROVIDER === 'kis') throw Error('Valuation not ready, keeping previous snapshot');
   const { fetchKrxValuationDay } = await import('../functions/lib/krx_valuation.mjs');
   const basDd = String(tradeDateDash).replace(/\D/g, '');
   const byCode = await fetchKrxValuationDay(basDd, env);
@@ -371,7 +373,8 @@ export async function buildValuationSnapshot(env = loadEnv()) {
   const out = {
     builtAt: new Date().toISOString(),
     recentDd,
-    source: 'mdcstat+naver',
+    source: Object.values(quotes).some(q=>q.fyAsOf) ? 'prior-fy-repriced+naver' : 'mdcstat+naver',
+    fyBasisDate: Object.values(quotes).map(q=>q.fyAsOf).filter(Boolean).sort()[0] || null,
     marketBasis: 'fy',
     count: universe,
     universe,

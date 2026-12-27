@@ -2,20 +2,23 @@ name: Sync foreign ratio to Supabase
 
 on:
   schedule:
-    # One scheduled attempt per weekday at 21:15 KST.
+    # One scheduled attempt per weekday at 15:50 KST.
     # This reduces existing traffic; it does not establish collection permission.
-    # No closing-price dispatch retries or automatic historical backfill.
-    - cron: '15 12 * * 1-5'
+    # Share background capacity with credit balance and ownership.
+    - cron: '50 6 * * 1-5'
   workflow_dispatch:
 
 concurrency:
   group: krx-delayed-data
   cancel-in-progress: false
 
+env:
+  MARKET_PROVIDER: kis
+
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 100
 
     steps:
       - name: Checkout
@@ -34,10 +37,10 @@ jobs:
             npm install
           fi
 
-      - name: Sync KRX foreign ownership ratio
+      - name: Collect KIS foreign ownership observations
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          KRX_ID: ${{ secrets.KRX_ID }}
-          KRX_PW: ${{ secrets.KRX_PW }}
-        run: npm run sync:foreign-ratio
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: node scripts/sync_kis_private.mjs foreign
