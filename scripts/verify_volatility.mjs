@@ -269,6 +269,10 @@ for (const rel of MAP_FILES) {
   assert.ok(html.includes('map_momentum.js'), `${rel}: missing map_momentum.js`);
   assert.ok(!html.includes('ATR' + '3'), `${rel}: leftover ATR` + `3 label`);
   assert.ok(runtime.includes('function renderVolatility()'), `${rel}: missing renderVolatility()`);
+  if (rel.replace(/\\/g, '/') === 'bio/korea_bio_map.html') {
+    assert.match(runtime, /InvestingMapVolatility\.render\(\{[^}]*companies: bioCompanies\(\),/, 'Use filtered biotech companies for volatility');
+    continue;
+  }
   assert.ok(runtime.includes('companies: koreanCompanies'), `${rel}: renderVolatility must pass koreanCompanies`);
 }
 

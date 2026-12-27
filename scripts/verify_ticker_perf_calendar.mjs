@@ -78,6 +78,10 @@ for (const map of new Set(Object.values(sectors).map(group => group.meta.map))) 
   const scripts = Array.from(page.querySelectorAll('script[src]'), el => el.getAttribute('src'));
   assert.ok(scripts.findIndex(src => src.includes('map_perfcalendar_years.js')) < scripts.findIndex(src => src.includes('map_perfcalendar.js')), map + ': load comparison module first');
   const runtime = html + (map.startsWith('bio/') ? fs.readFileSync(new URL('bio/korea_bio_map.inline.js', root), 'utf8') : '');
+  if (map.startsWith('bio/')) {
+    assert.match(runtime, /InvestingMapPerfCalendar\.render\(\{\s*container: el,\s*companies: bioCompanies\(\),/, map + ': use filtered biotech companies');
+    continue;
+  }
   assert.match(runtime, /InvestingMapPerfCalendar\.render\(\{\s*container: el,\s*companies: koreanCompanies,/, map + ': include sector stock pool');
 }
 assert.match(fs.readFileSync(new URL('js/map_perfcalendar.js', root), 'utf8'), /InvestingMapPerfCalendarYears\.mount\(opts\)/);
