@@ -21,7 +21,17 @@ export const portalStyle = `
 #portal footer{font-size:13px;color:#a1afc1;line-height:1.85}
 #portal a{color:#89c5ff;text-decoration:underline}
 #portal input{max-width:100%;width:175px}
-#portal .legend{display:flex;flex-wrap:wrap;gap:16px;font-size:13px}
+#portal #legend{display:grid;gap:3px}
+#portal #legend button,#portal #trend-tools button{font-size:12px;padding:2px 5px;height:24px}
+#portal #legend button{text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#portal #legend button:before{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--ink);margin-right:5px}
+#portal #legend button[aria-pressed=true]{background:color-mix(in srgb,var(--ink) 18%,#161b22);border-color:var(--ink);color:var(--ink)}
+#trend-tools{display:flex;align-items:center;gap:6px;font-size:12px}
+#trend-tools small{margin-right:auto}
+#trend-tools button:disabled{opacity:.55}
+#trend-tools span{font-size:12px}
+@media(max-width:420px),(max-height:480px){#trend-tools small{display:none}#trend-tools{justify-content:space-between}#portal #trend-info{font-size:11px}}
+@media(max-height:400px){#portal #history{gap:2px}#portal #trend-info{min-height:16px}#history h2{display:none}}
 #portal [hidden]{display:none}
 @media(max-width:560px){#portal section{padding:12px}#portal td,#portal th{padding:6px}#portal .plot{height:280px}}
 
@@ -94,9 +104,10 @@ export const portalView = `
 <div id="panels" hidden>
 <section><div class="bar"><h2>섹터 퍼포먼스</h2><small>기간별 정렬 · 섹터 선택 시 추이 보기</small></div>
 <div class="sheet" id="pulse"></div><div class="pager" id="pulse-page"></div></section>
-<section id="history"><div class="bar"><h2>섹터 변동 추이</h2><select id="industry" aria-label="비교 섹터"></select>
+<section id="history"><div class="bar"><h2>섹터 변동 추이</h2>
 <div class="controls" id="period"></div></div>
-<div class="legend" id="legend"></div><canvas class="plot" id="trend" aria-label="시작일 100 기준 섹터와 코스피·코스닥 비교"></canvas><output id="trend-info"></output></section>
+<div id="trend-tools"><small>시작일 100 · 섹터 복수 선택</small><span id="legend-nav"><button id="prev-sector" aria-label="이전 섹터">‹</button> <span id="legend-count"></span> <button id="next-sector" aria-label="다음 섹터">›</button></span><button id="clear-sector">선택 해제</button></div>
+<div id="legend" role="group" aria-label="강조할 섹터"></div><canvas class="plot" id="trend" aria-label="시작일 100 기준 섹터와 코스피·코스닥 비교"></canvas><output id="trend-info"></output></section>
 <section><div class="bar"><h2>섹터 수익률 순위</h2><div class="controls" id="rank-period"></div></div>
 <div class="sheet" id="rank"></div><div class="pager" id="rank-page"></div></section>
 <section><div class="bar"><h2>시가총액 × 5일 변동폭</h2><input type="search" id="find" placeholder="종목명 또는 코드" aria-label="산점도 종목 검색"></div>

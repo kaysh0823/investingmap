@@ -35,7 +35,7 @@
     cell.style.background='rgba('+(v>=0?'210,65,77':'37,118,218')+','+Math.min(.86,.12+Math.sqrt(Math.abs(v))*.14)+')';
   }
   function choose(id){
-    $('industry').value=id;
+    selected.add(id);legendPage=0;
     view=1;render();
   }
   function pulse(){
@@ -89,34 +89,85 @@
     for(let j=0;j<=ticks;j++)ctx.fillText(labels(j/ticks),x(j/ticks),h-7);
     return {canvas,ctx,x,y,left,right};
   }
+  const selected=new Set();
+  let legendPage=0;
   function trend(){
-    const s=mode().rows.find(r=>r.id===$('industry').value);
-    const lines=[s.lines[period],...Object.values(data.indices).map(values=>{
-      const a=values.slice(-period-1);return a.map(v=>100*v/a[0]);
-    })];
+    const sectors=mode().rows.map((s,i)=>({...s,line:s.lines[period],
+      color:'hsl('+((205+i*137.5)%360)+' 85% 70%)'}));
+    const indices=Object.values(data.indices).map((values,i)=>{
+      const a=values.slice(-period-1);
+      return {name:i?'KOSDAQ':'KOSPI',color:i?'#60d9b2':'#ffb75f',index:true,line:a.map(v=>100*v/a[0])};
+    });
     const dates=data.dates.slice(-period-1);
-    const names=[s.name,'KOSPI','KOSDAQ'],colors=['#70bcff','#ffb75f','#60d9b2'];
-    $('legend').replaceChildren(...names.map((name,i)=>{
-      const el=document.createElement('b');el.style.color=colors[i];el.textContent='━ '+name;return el;
+    const legend=$('legend'),history=$('history');
+    const cols=Math.max(2,Math.floor(legend.clientWidth/110));
+    const size=cols*Math.max(1,Math.min(10,Math.floor((history.clientHeight-255)/27)));
+    const count=Math.ceil(sectors.length/size);
+    legendPage=Math.min(count-1,legendPage);
+    legend.style.gridTemplateColumns='repeat('+cols+',minmax(0,1fr))';
+    const toggle=s=>{
+      if(selected.has(s.id))selected.delete(s.id);else selected.add(s.id);
+      trend();
+    };
+    legend.replaceChildren(...sectors.slice(legendPage*size,(legendPage+1)*size).map(s=>{
+      const b=document.createElement('button');
+      b.style.setProperty('--ink',s.color);b.textContent=b.title=s.name;
+      b.setAttribute('aria-pressed',String(selected.has(s.id)));
+      b.onclick=()=>{toggle(s);legend.querySelectorAll('button')[sectors.indexOf(s)%size]?.focus({preventScroll:true});};
+      return b;
     }));
-    const {canvas,ctx,x,y,left,right}=plot('trend',Math.min(...lines.flat())-1,Math.max(...lines.flat())+1,
+    $('legend-nav').hidden=count===1;
+    $('legend-count').textContent=(legendPage+1)+'/'+count;
+    $('prev-sector').disabled=!legendPage;
+    $('next-sector').disabled=legendPage===count-1;
+    $('prev-sector').onclick=()=>{legendPage--;trend();};
+    $('next-sector').onclick=()=>{legendPage++;trend();};
+    $('clear-sector').textContent='선택 해제 ('+selected.size+')';
+    $('clear-sector').disabled=!selected.size;
+    $('clear-sector').onclick=()=>{selected.clear();trend();};
+    const active=sectors.filter(s=>selected.has(s.id));
+    const series=[...sectors.filter(s=>!selected.has(s.id)),...indices,...active];
+    const values=series.flatMap(s=>s.line).filter(Number.isFinite);
+    const {canvas,ctx,x,y,left,right}=plot('trend',Math.min(...values)-1,Math.max(...values)+1,
       t=>dates[Math.round(t*period)].slice(5),v=>v.toFixed(1));
-    function draw(at){
-      ctx.clearRect(left,0,right-left,canvas.clientHeight-29);
+    function draw(at,hover){
+      ctx.clearRect(left-4,0,right-left+8,canvas.clientHeight-29);
       ctx.strokeStyle='#303b4b';ctx.lineWidth=1;
       for(let i=0;i<=5;i++){
         const yy=18+(canvas.clientHeight-48)*i/5;
         ctx.beginPath();ctx.moveTo(left,yy);ctx.lineTo(right,yy);ctx.stroke();
       }
       ctx.strokeStyle='#65778b';ctx.beginPath();ctx.moveTo(x(at/period),12);ctx.lineTo(x(at/period),canvas.clientHeight-30);ctx.stroke();
-      lines.forEach((line,i)=>{
-        ctx.strokeStyle=ctx.fillStyle=colors[i];ctx.lineWidth=i?1.5:2.6;
-        ctx.beginPath();line.forEach((v,j)=>ctx.lineTo(x(j/period),y(v)));ctx.stroke();
-        ctx.beginPath();ctx.arc(x(at/period),y(line[at]),3,0,Math.PI*2);ctx.fill();
-      });
-      $('trend-info').textContent=dates[at]+'  ·  '+names.map((name,i)=>name+' '+lines[i][at].toFixed(2)).join('  /  ')+'  (시작일 100)';
+      for(const s of series){
+        const strong=selected.has(s.id)||hover===s;
+        ctx.save();
+        ctx.strokeStyle=ctx.fillStyle=s.color;
+        ctx.lineWidth=strong?2.8:s.index?1.7:1.2;
+        ctx.globalAlpha=strong||s.index?1:selected.size ? .23 : .6;
+        if(s.index)ctx.setLineDash([5,4]);
+        ctx.beginPath();s.line.forEach((v,j)=>ctx.lineTo(x(j/period),y(v)));ctx.stroke();
+        if((strong||s.index)&&Number.isFinite(s.line[at])){
+          ctx.beginPath();ctx.arc(x(at/period),y(s.line[at]),3,0,Math.PI*2);ctx.fill();
+        }
+        ctx.restore();
+      }
+      const detail=hover?[hover]:active.slice(-1);
+      $('trend-info').textContent=dates[at]+' · '+[...detail,...indices].map(s=>s.name+' '+(s.line[at]?.toFixed(2)??'—')).join(' / ');
     }
-    canvas.onpointermove=e=>draw(Math.round(Math.max(0,Math.min(1,(e.offsetX-left)/(right-left)))*period));
+    function inspect(e,click){
+      const t=Math.max(0,Math.min(1,(e.offsetX-left)/(right-left)))*period;
+      const i=Math.floor(t);
+      let best=12,hover;
+      for(const s of sectors){
+        const v=s.line[i],w=s.line[i+1]??v;
+        const distance=Math.abs(y(v+(w-v)*(t-i))-e.offsetY);
+        if(distance<best){hover=s;best=distance;}
+      }
+      canvas.style.cursor=hover?'pointer':'crosshair';
+      if(click&&hover)toggle(hover);else draw(Math.round(t),hover);
+    }
+    canvas.onpointermove=e=>inspect(e,false);
+    canvas.onclick=e=>inspect(e,true);
     canvas.onpointerleave=()=>draw(period);
     draw(period);
   }
@@ -212,8 +263,7 @@
     $('coverage').textContent='허브 '+data.universe+'종목 중 '+data.points.length+'종목 표시'+
       (omitted?' · 고가·저가 등 계산에 필요한 거래 기록이 부족한 '+omitted+'종목 제외':'');
     $('weights').hidden=$('panels').hidden=false;
-    for(const r of mode().rows)$('industry').add(new Option(r.name,r.id));
-    $('industry').onchange=trend;$('find').oninput=scatter;
+    $('find').oninput=scatter;
     controls('weights',[['cap','시총가중'],['equal','동일가중']],weight,v=>{weight=v;render();});
     controls('period',periods.slice(1).map(v=>[v,v+'일']),period,v=>{period=v;trend();});
     controls('rank-period',[['daily','일간'],['weekly','주간'],['monthly','월간']],ranking,v=>{ranking=v;ranks();});
