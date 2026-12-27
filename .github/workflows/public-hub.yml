@@ -27,4 +27,4 @@ jobs:
           SITE_CHECK_TOKEN: ${{ secrets.SITE_CHECK_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: node scripts/sync_public_hub.mjs --publish ${{ github.event_name == 'workflow_dispatch' && '--force' || '' }}
+        run: node scripts/sync_public_hub.mjs --publish ${{ github.event_name == 'workflow_dispatch' && '--refresh' || '' }}

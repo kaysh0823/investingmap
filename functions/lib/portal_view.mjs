@@ -39,7 +39,7 @@ export const portalView = `
 <div class="scroll" id="rank"></div></section>
 <section><div class="bar"><h2>시가총액 × 5일 변동폭</h2><input type="search" id="find" placeholder="종목명 또는 코드" aria-label="산점도 종목 검색"></div>
 <div class="controls" id="highlight"></div><canvas class="plot" id="scatter" aria-label="가로축 5일 고저 변동폭, 세로축 시가총액 로그 눈금"></canvas>
-<output id="point-info"></output><small>최근 5거래일 고저 차이 ÷ 기준 종가 · 시가총액은 로그 눈금 · 수급 정보는 로그인 후 제공</small></section>
+<output id="point-info"></output><small id="coverage"></small><br><small>최근 5거래일 고저 차이 ÷ 기준 종가 · 시가총액은 로그 눈금 · 수급 정보는 로그인 후 제공</small></section>
 </div>
 <footer>출처 · 금융위원회 <a href="https://www.data.go.kr/data/15094808/openapi.do">주식시세정보</a> 및 <a href="https://www.data.go.kr/data/15094807/openapi.do">지수시세정보</a> (한국거래소 제공) · <a href="https://www.kogl.or.kr/info/licenseType1.do">공공누리 제1유형</a> · 제3자 권리 포함 자료의 저작권 표시 및 동일조건 변경허락을 따릅니다.<br>
 Investing Map이 산업별로 분류하고 전일 기준가로 가격 변동을 보정해 집계한 통계입니다. 다음 영업일 오후 1시 이후 갱신되며 장중 시세와 다를 수 있습니다.</footer>

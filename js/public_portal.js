@@ -157,6 +157,9 @@
     data=await res.json();
     if(data.source!=='data.go.kr/15094808+15094807') throw Error();
     $('asof').textContent=data.date+' 종가 기준 · 공공데이터 · 로그인하면 개인 대시보드로 전환됩니다.';
+    const omitted=data.universe-data.points.length;
+    $('coverage').textContent='허브 '+data.universe+'종목 중 '+data.points.length+'종목 표시'+
+      (omitted?' · 고가·저가 등 계산에 필요한 거래 기록이 부족한 '+omitted+'종목 제외':'');
     $('weights').hidden=$('panels').hidden=false;
     for(const r of mode().rows)$('industry').add(new Option(r.name,r.id));
     $('industry').onchange=trend;$('find').oninput=scatter;

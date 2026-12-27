@@ -1,5 +1,5 @@
 import {buildSectorReturnRankings} from '../../functions/lib/sector_trend_core.mjs';
-import {percentileRanks} from '../../functions/lib/krx_rs.mjs';
+import {percentileRanks,compositeRs,isOrdinaryShareForRs,periodReturn,RS_PERIODS} from '../../functions/lib/krx_rs.mjs';
 import {aggregateSectorReturns} from '../../functions/lib/returns_core.mjs';
 
 export const endpoints = {
@@ -13,7 +13,7 @@ export function stockDay(rows,date) {
   const day = new Map();
   for(const r of rows) {
     if(String(r.basDt)!==date) throw Error('Unexpected stock date');
-    if(!['KOSPI','KOSDAQ'].includes(r.mrktCtg)) continue;
+    if(!['KOSPI','KOSDAQ','KONEX'].includes(r.mrktCtg)) continue;
     const code=String(r.srtnCd).replace(/^A(?=.{6}$)/,'').padStart(6,'0');
     const [close,high,low,cap,shares,turnover,vs] =
       [r.clpr,r.hipr,r.lopr,r.mrktTotAmt,r.lstgStCnt,r.trPrc,r.vs].map(num);
@@ -43,7 +43,9 @@ export function chartSnapshot(hub,indices,days) {
   if(indices.length<201||days.length!==indices.length) throw Error('Insufficient trading history');
   const dates=indices.map(x=>x.date), last=days.at(-1), quotes={}, recentDd=dates.at(-1);
   const members=new Set(Object.values(hub.sectors).flatMap(s=>s.companies.map(c=>c.ticker)));
-  const rs=[20,50,120].map(()=>[]);
+  const rs=RS_PERIODS.map(({days:n})=>['KOSPI','KOSDAQ'].map(index=>({
+    code:'__'+index,ret:periodReturn(indices.at(-1)[index],indices.at(-1-n)[index]),
+  })));
   const points=[];
   for(const [code,bar] of last) {
     // Chain daily base prices, keeping the latest close as the reference for corporate actions.
@@ -55,7 +57,11 @@ export function chartSnapshot(hub,indices,days) {
       closes[j-1]=closes[j]*(r.prev/r.close);
     }
     const ret=n=>closes.at(-1-n)>0 ? (bar.close/closes.at(-1-n)-1)*100 : null;
-    for(const [i,n] of [20,50,120].entries()) rs[i].push({code,ret:ret(n)});
+    if(isOrdinaryShareForRs(code,bar.name)){
+      for(const [i,{days:n}] of RS_PERIODS.entries()){
+        rs[i].push({code,ret:periodReturn(bar.close,days.at(-1-n)?.get(code)?.close)});
+      }
+    }
     if(!members.has(code)) continue;
     quotes[code]={closes,shares:bar.shares,numerator:bar.close};
     const five=days.slice(-5).map(d=>d.get(code));
@@ -68,11 +74,10 @@ export function chartSnapshot(hub,indices,days) {
   }
   const ranks=rs.map(percentileRanks);
   for(const p of points){
-    const scores=ranks.map(r=>r.get(p.code));
-    p.rs=scores.every(Number.isFinite)?round(scores.reduce((a,b)=>a+b)/3):null;
+    p.rs=compositeRs(Object.fromEntries(RS_PERIODS.map(({key},i)=>[key,ranks[i].get(p.code)])));
   }
   const refs={tradingDates:dates,recentDd,quotes};
-  const data={source:'data.go.kr/15094808+15094807',date:iso(recentDd),points,
+  const data={source:'data.go.kr/15094808+15094807',date:iso(recentDd),points,universe:members.size,
     dates:dates.slice(-201).map(iso),indices:{},modes:{}};
   for(const index of ['KOSPI','KOSDAQ']) data.indices[index]=indices.slice(-201).map(x=>x[index]);
   for(const weight of ['cap','equal']){

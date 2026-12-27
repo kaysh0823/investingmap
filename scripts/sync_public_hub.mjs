@@ -65,16 +65,22 @@ async function compare(index,day){
   check(['KOSPI','KOSDAQ'].every(k=>idx.some(r=>r.index_code===k&&Number(r.close)===index[k])),'Index mismatch');
   const rows=await db.read('stock_price_history?trade_date=eq.'+date+'&select=ticker,close,high,low,mcap_won,turnover_won&order=ticker');
   const matches={close:0,high:0,low:0,cap:0,turnover:0};
-  let common=0;
+  let common=0,noTrade=0;
   for(const r of rows){
     const v=day.get(r.ticker);
     if(!v) continue;
     common++;
-    for(const k of Object.keys(matches)) if(v[k]===Number(r[({cap:'mcap_won',turnover:'turnover_won'})[k]||k]))matches[k]++;
+    const inactive=v.turnover===0 && Number(r.turnover_won)===0 && r.turnover_won!=null &&
+      v.high===0 && v.low===0 && r.high==null && r.low==null;
+    if(inactive)noTrade++;
+    for(const k of Object.keys(matches)){
+      const existing=r[({cap:'mcap_won',turnover:'turnover_won'})[k]||k];
+      if(existing!=null && v[k]===Number(existing))matches[k]++;
+    }
   }
-  console.log('Comparison',date,{common,portal:day.size,existing:rows.length,matches});
+  console.log('Comparison',date,{common,portal:day.size,existing:rows.length,noTrade,matches});
   check(common>=2000&&common>=.97*rows.length&&common>=.97*day.size&&matches.close>=.995*common&&
-    matches.cap>=.97*common&&matches.high>=.95*common&&matches.low>=.95*common&&matches.turnover>=.95*common,'Comparison threshold');
+    matches.cap>=.97*common&&matches.high>=.99*(common-noTrade)&&matches.low>=.99*(common-noTrade)&&matches.turnover>=.95*common,'Comparison threshold');
 }
 async function run(){
   check(env.DATA_GO_KR_KEY?.trim(),'Missing API key');
@@ -92,7 +98,7 @@ async function run(){
     if(current.ok){
       const prev=(await current.json()).date;
       check(date>=prev,'Older data');
-      if(date===prev&&!process.argv.includes('--force'))return;
+      if(date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
     }
   }
   // Save only the portal close and reference price needed to link past sessions.

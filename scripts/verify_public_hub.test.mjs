@@ -32,6 +32,7 @@ test('all 29 sectors, four panels, 12 months and both weightings use only portal
     for(const p of ['daily','weekly','monthly']) assert.equal(m[p].length,12);
     assert.equal(m.daily[0].returns.length,29);
   }
+  assert.equal(data.universe,tickers.length);
   assert.equal(data.points.length,tickers.length);
   assert.equal(data.points[0].range,1.6);
   assert.equal(data.points[0].turnover,1000);
@@ -88,4 +89,11 @@ test('public readback and authenticated archive stay separate after chunked publ
   assert.equal(await (await visit(portalPath)).text(),market);
   assert.equal((await visit(archive)).status,404);
   assert.equal(await (await visit(archive,{headers:auth})).text(),history);
+});
+
+test('retain KONEX in the same all-market comparison as stored KRX history',()=>{
+  const bar={...row(dates[0],'0061P0',0),mrktCtg:'KONEX'};
+  const market=stockDay([bar,row(dates[0],'005930',0)],dates[0]);
+  assert.equal(market.size,2);
+  assert.equal(market.get('0061P0').cap,10000);
 });
