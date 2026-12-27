@@ -63,10 +63,6 @@ async function main() {
     console.error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required');
     process.exit(1);
   }
-  if (!(env.KRX_ID || '').trim() || !(env.KRX_PW || '').trim()) {
-    console.error('KRX_ID and KRX_PW are required for data.krx MDCSTAT01501');
-    process.exit(1);
-  }
 
   const tradeDateDash = ymdToDash(dayYmd);
   console.log(

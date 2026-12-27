@@ -2,8 +2,7 @@
  * KRX [12001] 전종목 시세 — OTP CSV / getJsonData (data.krx.co.kr).
  * bld: dbms/MDC/STAT/standard/MDCSTAT01501
  *
- * Regular-session daily OHLCV (T+0 after close). Same login session as investor net
- * (KRX_ID / KRX_PW). apihub fetchMarketDay remains the T+1 overwrite source.
+ * Public marketplace statistics since 2026-12-25.
  */
 import iconv from 'iconv-lite';
 import {

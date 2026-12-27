@@ -4,7 +4,7 @@
  * Usage: node scripts/debug_daily_ohlc.mjs
  *    or: node scripts/debug_daily_ohlc.mjs --date=20260916
  *
- * Requires KRX_ID / KRX_PW in env or .dev.vars.
+ * Uses public KRX statistics.
  */
 import {
   fetchKrxDailyOhlc,
@@ -99,10 +99,6 @@ function pickCloseFromCsvLine(line) {
 async function main() {
   const { dayYmd } = parseArgs(process.argv.slice(2));
   const env = loadEnv();
-  if (!(env.KRX_ID || '').trim() || !(env.KRX_PW || '').trim()) {
-    console.error('KRX_ID and KRX_PW are required');
-    process.exit(1);
-  }
 
   console.log(`=== debug_daily_ohlc ${dayYmd} targets=${TARGETS.join(',')} ===\n`);
 

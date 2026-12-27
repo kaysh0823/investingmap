@@ -1,5 +1,5 @@
 /**
- * Authenticated data.krx.co.kr session (required since ~2026-02 for MDCSTAT* queries).
+ * KRX statistics are public since 2026-12-25. Account login is opt-in.
  * Credentials: KRX_ID + KRX_PW (free KRX Data Marketplace account).
  */
 const LOGIN_PAGE = 'https://data.krx.co.kr/contents/MDC/COMS/client/MDCCOMS001.cmd';
@@ -160,9 +160,11 @@ async function krxFetch(jar, url, {
   }
 }
 
-async function warmupSession(jar) {
-  await krxFetch(jar, LOGIN_PAGE, { referer: 'https://data.krx.co.kr/', allowWarmupRedirects: true });
-  await krxFetch(jar, LOGIN_JSP, { referer: LOGIN_PAGE, allowWarmupRedirects: true });
+async function warmupSession(jar, login = true) {
+  if (login) {
+    await krxFetch(jar, LOGIN_PAGE, { referer: 'https://data.krx.co.kr/', allowWarmupRedirects: true });
+    await krxFetch(jar, LOGIN_JSP, { referer: LOGIN_PAGE, allowWarmupRedirects: true });
+  }
   await krxFetch(jar, 'https://data.krx.co.kr/contents/MDC/MAIN/main/index.cmd', {
     referer: 'https://data.krx.co.kr/', allowWarmupRedirects: true,
   });
@@ -211,7 +213,7 @@ async function readLoginJson(res) {
 }
 
 /**
- * @param {{ KRX_ID?: string, KRX_PW?: string }} env
+ * @param {{ KRX_ID?: string, KRX_PW?: string, KRX_USE_LOGIN?: string }} env
  * @returns {Promise<{ jar: Map<string,string>, loggedIn: boolean }>}
  */
 export async function getKrxDataSession(env = process.env) {
@@ -219,13 +221,14 @@ export async function getKrxDataSession(env = process.env) {
   const loginPw = (env.KRX_PW || '').trim();
   const now = Date.now();
 
-  if (state && state.loggedIn && state.expiresAt > now + 60_000) {
+  const login = env.KRX_USE_LOGIN === '1' && !!loginId && !!loginPw;
+  if (state && state.loggedIn === login && state.expiresAt > now + 60_000) {
     return state;
   }
 
   const jar = new Map();
-  if (!loginId || !loginPw) {
-    await warmupSession(jar);
+  if (!login) {
+    await warmupSession(jar, false);
     state = { jar, loggedIn: false, expiresAt: now + 5 * 60_000 };
     return state;
   }
@@ -236,7 +239,7 @@ export async function getKrxDataSession(env = process.env) {
   return state;
 }
 
-/** Authenticated POST (form) to data.krx.co.kr. */
+/** Session POST (form) to data.krx.co.kr. */
 export async function krxDataPost(env, url, fields, referer = KRX_MDI_REFERER) {
   secureUrl(url);
   const body = fields instanceof URLSearchParams ? fields : new URLSearchParams(fields);

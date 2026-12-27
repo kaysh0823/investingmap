@@ -9,7 +9,7 @@ import { fetchKrxForeignRatio } from '../functions/lib/krx_foreign_ratio.mjs';
 import { fetchKrxValuationDay } from '../functions/lib/krx_valuation.mjs';
 
 // Every request in this file is mocked. These strings are synthetic fixtures.
-const ENV = { KRX_ID: 'fixture-user', KRX_PW: 'fixture-password' };
+const ENV = { KRX_USE_LOGIN: '1', KRX_ID: 'fixture-user', KRX_PW: 'fixture-password' };
 const JSON_URL = 'https://data.krx.co.kr/comm/bldAttendant/getJsonData.cmd';
 const LOGIN_URL = 'https://data.krx.co.kr/contents/MDC/COMS/client/MDCCOMS001D1.cmd';
 const WARMUP_URLS = [
@@ -558,4 +558,12 @@ test('genuinely empty JSON datasets still return empty results in every consumer
     const result = await consume();
     assert.equal(result instanceof Map ? result.size : result.length, 0);
   }
+});
+
+test('public statistics reuse one anonymous session even with old account credentials', async () => {
+  fixtureFetch(() => Response.json({ OutBlock_1: [] }));
+  const env = { KRX_ID: 'old', KRX_PW: 'unused' };
+  await krxDataPost(env, JSON_URL, FIELDS);
+  await krxDataPost(env, JSON_URL, FIELDS);
+  assert.deepEqual(requests.map(r => r.url), [...WARMUP_URLS.slice(2), JSON_URL, JSON_URL]);
 });

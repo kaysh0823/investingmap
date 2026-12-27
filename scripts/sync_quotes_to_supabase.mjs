@@ -24,7 +24,7 @@ import {
   fetchMarketDay,
   historyFieldsFromKrxRow,
 } from '../functions/lib/krx_yoy.mjs';
-import { reconcileRecentHistoryWithApihub } from './history_apihub_reconcile.mjs';
+import { recentClosedDates, reconcileRecentHistoryWithApihub } from './history_apihub_reconcile.mjs';
 import {
   SECTOR_ORDER,
   listHubCompanies,
@@ -947,7 +947,7 @@ async function fetchHistoryRowsForDate(supabaseUrl, serviceKey, tradeDate) {
   for (let offset = 0; ; offset += pageSize) {
     const url =
       `${supabaseUrl}/rest/v1/stock_price_history?trade_date=eq.${tradeDate}` +
-      `&select=ticker,open,high,low,close,volume,mcap_won,turnover_won,source` +
+      `&select=ticker,open,high,low,close,volume,mcap_won,turnover_won,source&order=ticker.asc` +
       `&limit=${pageSize}&offset=${offset}`;
     const res = await fetch(url, {
       headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
@@ -1071,7 +1071,7 @@ async function repairHistoryCoverageForDate(
     const ticker = normalizeTicker(raw);
     if (!ticker) continue;
     const krx = byCode.get(ticker) || byCode.get(raw);
-    const row = historyRowFromKrx(ticker, tradeDate, krx, source);
+    const row = historyRowFromKrx(ticker, tradeDate, krx, typeof source === 'function' ? source(ticker) : source);
     if (row) expectedRows.set(ticker, row);
   }
   const existing = await fetchHistoryTickerSetForDate(supabaseUrl, serviceKey, tradeDate);
@@ -1096,6 +1096,48 @@ async function repairHistoryCoverageForDate(
     throw new Error(`history coverage incomplete ${tradeDate}: ${missing.join(',')}`);
   }
   return { expected: expectedRows.size, repaired, missing };
+}
+
+// The Open API covers KOSPI and KOSDAQ only. A nonempty response does
+// not confirm that the entire market has been refreshed.
+export function supplementMarketDay(byCode, dailyMap) {
+  const added = new Set();
+  for (const [raw, fields] of dailyMap) {
+    const ticker = normalizeTicker(raw);
+    if (!ticker || !(fields?.close > 0) || historyFieldsFromKrxRow(byCode.get(ticker))) continue;
+    byCode.set(ticker, dailyOhlcFieldsToKrxRow(fields));
+    added.add(ticker);
+  }
+  return added;
+}
+
+export function planMarketplaceCorrections(existing, dailyMap, date) {
+  const changes = [];
+  for (const [ticker, stored] of existing) {
+    if (stored.source !== 'mdcstat') continue;
+    const raw = dailyOhlcFieldsToKrxRow(dailyMap.get(ticker));
+    const row = historyRowFromKrx(ticker, date, raw, 'mdcstat');
+    if (!row || !(row.mcap_won > 0) || row.volume == null || row.turnover_won == null) continue;
+    if (row.volume > 0 && (!row.open || !row.high || !row.low)) continue;
+    if (['open', 'high', 'low', 'close', 'volume', 'turnover_won', 'mcap_won']
+      .some(key => row[key] !== stored[key])) changes.push(row);
+  }
+  return changes;
+}
+
+async function reconcileMarketplace(url, key, today, env) {
+  const [date] = await recentClosedDates(url, key, today, 1);
+  if (!date) return;
+  const stored = await fetchHistoryRowsForDate(url, key, date);
+  if (![...stored.values()].some(row => row.source === 'mdcstat')) return;
+  const daily = await fetchKrxDailyOhlc(dashToBasDd(date), env);
+  if (daily.size < 1000) throw new Error('Incomplete KRX marketplace day ' + date);
+  const changes = planMarketplaceCorrections(stored, daily, date);
+  if (changes.length) {
+    const result = await upsertHistoryRows(changes, url, key);
+    if (result.upserted !== changes.length) throw new Error('Incomplete KRX correction ' + date);
+  }
+  console.log('KRX marketplace reconciliation', date, 'fixed', changes.length);
 }
 
 /**
@@ -1176,23 +1218,22 @@ async function upsertSessionCloseHistory(
   // post_close always re-queries MDCSTAT. apihub (T+1) still wins when it has rows;
   // otherwise the fresh MDCSTAT bar replaces the 15:40 mdcstat print.
   const reconfirmMdc = syncSlot === 'post_close' || syncSlot === 'post_close_retry';
+  let marketplaceTickers = new Set();
+  let marketplaceReady = !reconfirmMdc;
   if (!byCode || reconfirmMdc) {
     try {
       const dailyMap = await fetchKrxDailyOhlc(basDd, env);
       const mdcRows = dailyMap && dailyMap.size > 0 ? dailyMap.size : 0;
-      if (mdcRows > 0 && source !== 'apihub') {
-        byCode = new Map();
-        for (const [ticker, fields] of dailyMap) {
-          const t = normalizeTicker(ticker) || ticker;
-          const krxRow = dailyOhlcFieldsToKrxRow(fields);
-          if (t && krxRow) byCode.set(t, krxRow);
-        }
-        source = 'mdcstat';
+      if (mdcRows > 0) {
+        marketplaceReady = mdcRows >= 1000;
+        byCode ??= new Map();
+        marketplaceTickers = supplementMarketDay(byCode, dailyMap);
+        source ??= 'mdcstat';
       }
       console.log(
         `  history session close ${tradeDateDash}: MDCSTAT01501 rows=${mdcRows}`
         + (reconfirmMdc ? ' (post_close re-query)' : '')
-        + (source === 'apihub' ? ' — keep apihub' : source === 'mdcstat' ? ' source=mdcstat' : ''),
+        + (source === 'apihub' ? ' — apihub + marketplace=' + marketplaceTickers.size : source === 'mdcstat' ? ' source=mdcstat' : ''),
       );
     } catch (e) {
       console.warn(`  history session close data.krx failed: ${e.message || e}`);
@@ -1231,7 +1272,7 @@ async function upsertSessionCloseHistory(
       volume: fields.volume,
       mcap_won: fields.mcap_won ?? null,
       turnover_won: fields.turnover_won ?? null,
-      source,
+      source: marketplaceTickers.has(ticker) ? 'mdcstat' : source,
     });
   }
 
@@ -1250,12 +1291,17 @@ async function upsertSessionCloseHistory(
     };
   }
 
-  // First KRX write for the day locks OHLC; later runs may only refresh volume.
+  // Only confirmed Open API bars lock OHLC.
   const existingByTicker = await fetchHistoryRowsForDate(
     supabaseUrl,
     serviceKey,
     tradeDateDash,
   );
+  if (reconfirmMdc && (!marketplaceReady ||
+      [...existingByTicker].some(([ticker, row]) => row.source === 'mdcstat' && !byCode.has(ticker)))) {
+    console.warn('::warning::HISTORY_PENDING incomplete marketplace coverage ' + tradeDateDash);
+    marketplaceReady = false;
+  }
   const locked = applySessionCloseLock(rows, existingByTicker);
   for (const change of locked.changes || []) {
     console.log(`  history OHLC ${change.ticker} ${change.field} ${change.from}→${change.to}`);
@@ -1280,7 +1326,7 @@ async function upsertSessionCloseHistory(
     byCode,
     supabaseUrl,
     serviceKey,
-    source,
+    ticker => marketplaceTickers.has(ticker) ? 'mdcstat' : source,
   );
   return {
     ...result,
@@ -1288,7 +1334,7 @@ async function upsertSessionCloseHistory(
     byCode,
     source,
     universeMode: 'full',
-    pending: false,
+    pending: !marketplaceReady || result.failed > 0,
     conflicts: locked.conflicts,
   };
 }
@@ -2601,6 +2647,7 @@ async function main() {
   // Past sessions only. Today's bar stays on the session-close path until apihub is T+1.
   // This finishes before the workflow refs chain (return refs → RS → sector → volatility → BB).
   if (syncSlot === 'post_close' || syncSlot === 'post_close_retry') {
+    await reconcileMarketplace(supabaseUrl, serviceKey, todayYmdDash, env);
     await reconcileRecentHistoryWithApihub({
       supabaseUrl,
       serviceKey,

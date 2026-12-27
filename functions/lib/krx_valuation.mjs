@@ -2,7 +2,7 @@
  * KRX [12021] PER/PBR/배당수익률 (개별종목) — OTP CSV / getJsonData (data.krx.co.kr).
  * bld: dbms/MDC/STAT/standard/MDCSTAT03501
  *
- * T+0 after regular close. Same login session as daily OHLC (KRX_ID / KRX_PW).
+ * Public marketplace statistics since 2026-12-25.
  * Prefer getJsonData; fall back to OTP CSV.
  */
 import iconv from 'iconv-lite';

@@ -2,7 +2,7 @@
  * KRX [12010] investor net purchase by ticker — OTP CSV download (data.krx.co.kr).
  * bld: dbms/MDC/STAT/standard/MDCSTAT02401
  *
- * Since ~2026-02 KRX requires a free marketplace login (KRX_ID/KRX_PW) for this stat.
+ * Public marketplace statistics since 2026-12-25.
  */
 import iconv from 'iconv-lite';
 import {

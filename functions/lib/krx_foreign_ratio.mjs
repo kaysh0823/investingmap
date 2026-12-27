@@ -2,7 +2,7 @@
  * KRX [12023] foreign ownership by ticker — OTP CSV download (data.krx.co.kr).
  * bld: dbms/MDC/STAT/standard/MDCSTAT03701
  *
- * Requires free marketplace login (KRX_ID/KRX_PW), same session as investor net.
+ * Public marketplace statistics since 2026-12-25.
  */
 import iconv from 'iconv-lite';
 import {
