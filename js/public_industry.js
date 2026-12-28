@@ -84,9 +84,18 @@
         if(view!==7)return;
         const chains=new Map(graph?.nodes.map(n=>[n.ticker,graph.chains[n.chain]])||[]);
         for(const c of companies)c.chain=c.chain||chains.get(c.ticker)||'기타';
-        window.InvestingMapValuation.render({...opts,publicSnapshot:{quotes:data.stocks},
-          labels:{legend:'색상 = 시장 대비 RS · 점선 = 공개 지도 전체 종목의 25·50·75 백분위',
-            legendPer:'가로축 = 시가총액(억원) · 로그 눈금'}});
+        const quotes={};
+        for(const [ticker,s] of Object.entries(data.stocks)){
+          const [fyDate,group,eps,equity]=dart.rows[ticker]||[];
+          const close=s.closes.at(-1);
+          quotes[ticker]={cap:s.cap,fyDate,group,epsFy:eps,
+            perFy:close>0&&eps>0?close/eps:null,
+            pbrFy:s.cap>0&&equity>0?s.cap/equity:null};
+        }
+        $('valuation-hint').textContent=data.date+' 종가 · '+dart.year+' 사업연도 공시 기준';
+        window.InvestingMapValuation.render({...opts,publicSnapshot:{quotes},
+          labels:{legend:'크기 = 기본주당이익(미제공 시 최소 크기) · 색상 = 시장 대비 RS · 점선 = 공개 지도 전체 종목의 25·50·75 백분위',
+            naDeficit:'N/A',metricPbr:'PBR FY (추정)',legendPer:'가로축 = 선택한 지표 · 로그 눈금'}});
       });
     }else{
       window.InvestingMapNetmap.render({...opts,dataUrl:url,side:$('netmap-side'),panel:$('netmap-panel'),
