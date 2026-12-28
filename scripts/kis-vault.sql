@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS kis_vault (
+  id TEXT PRIMARY KEY,
+  version INTEGER NOT NULL DEFAULT 0,
+  box TEXT,
+  expires INTEGER NOT NULL DEFAULT 0,
+  lease TEXT,
+  lease_until INTEGER NOT NULL DEFAULT 0
+);

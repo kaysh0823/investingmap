@@ -1,3 +1,4 @@
+import { vault } from './lib/kis_vault.mjs';
 import { archivePath, portalPath, files, privateAsset, publish } from './lib/private_assets.mjs';
 import { publicHub, destination } from './lib/public_hub.mjs';
 
@@ -52,6 +53,7 @@ export async function onRequest({request,env,next}) {
   const path = url.pathname;
   const read = ['GET','HEAD'].includes(request.method);
   const reject = status=>new Response(null,{status,headers});
+  if(path==='/_private/kis-vault')return vault(env.PRIVATE_DB,request);
   const automation = await equal(request.headers.get('X-Site-Check'),env.SITE_CHECK_TOKEN);
   if (path === '/_private/publish') {
     if (!automation || request.method !== 'POST') return reject(404);
