@@ -127,11 +127,14 @@ test('public heatmap opens first and preserves market-cap area across periods',a
   assert.deepEqual(geometry(),initial);
 });
 
-test('public heatmap uses the signed-in return palette and contrast curve',async()=>{
+test('public heatmap, performance and ranking cells use the signed-in return palette and contrast curve',async()=>{
   const {runInNewContext}=await import('node:vm');
   const source=readFileSync('js/public_portal.js','utf8');
   const chart=readFileSync('js/map_heatmap.js','utf8');
-  const color=runInNewContext(source.slice(source.indexOf('  const mapPalette'),source.indexOf('  let mapDays'))+';mapColor');
+  const {mapColor:color,heat}=runInNewContext(source.slice(source.indexOf('  function heat('),source.indexOf('  let mapDays'))+';({mapColor,heat})');
+  const missing={style:{}};
+  heat(missing,null);
+  assert.deepEqual(missing.style,{});
   const palette=JSON.parse(chart.match(/var CHG_RANGE = (\[.*\])/)[1].replaceAll("'",'"'));
   const exponent=Number(chart.match(/var CONTRAST_EXP = ([\d.]+)/)[1]);
   const clip=Number(chart.match(/clip: (\d+)/)[1]);
@@ -140,6 +143,9 @@ test('public heatmap uses the signed-in return palette and contrast curve',async
     const a=Math.floor(x),b=Math.ceil(x);
     const channels=[1,3,5].map(i=>Math.round(
       parseInt(palette[a].slice(i,i+2),16)*(1-x+a)+parseInt(palette[b].slice(i,i+2),16)*(x-a)));
+    const cell={style:{}};
+    heat(cell,v);
+    assert.deepEqual(cell.style,{...color(v)});
     assert.equal(color(v).background,'rgb('+channels.join(', ')+')');
   }
 });

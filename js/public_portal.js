@@ -32,7 +32,7 @@
   }
   function heat(cell,v){
     if(!Number.isFinite(v))return;
-    cell.style.background='rgba('+(v>=0?'210,65,77':'37,118,218')+','+Math.min(.86,.12+Math.sqrt(Math.abs(v))*.14)+')';
+    Object.assign(cell.style,mapColor(v));
   }
   // Match map_heatmap.js without loading private scripts or D3 on the public page.
   const mapPalette=['#c62828','#e53935','#8e3a3a','#2a2e38','#2e7d32','#43a047','#00c853'];
