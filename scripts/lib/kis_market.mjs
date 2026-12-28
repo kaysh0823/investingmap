@@ -51,7 +51,20 @@ export function client(env) {
         if(json.msg_cd==='EGW00123' && i===0){token=await auth(token);continue;}
         if(json.msg_cd!=='EGW00201' && response.status!==429 && response.status<500)
           throw Error('KIS rejected '+tr_id+' '+json.msg_cd);
-      }catch(e){if(i===4||e.message.startsWith('KIS rejected'))throw e}
+      }catch(e){
+        if(e.message.startsWith('KIS rejected'))throw e;
+        const cause=e.cause?.code ?? e.name;
+        const reason=['TimeoutError','ETIMEDOUT','UND_ERR_CONNECT_TIMEOUT','ECONNRESET',
+          'EAI_AGAIN','ENOTFOUND','ECONNREFUSED','SyntaxError'].includes(cause)?cause:'transport';
+        console.warn('KIS transport attempt '+(i+1)+' '+reason);
+        if(i===4){
+          if(process.env.GITHUB_OUTPUT){
+            const {appendFileSync}=await import('node:fs');
+            appendFileSync(process.env.GITHUB_OUTPUT,'kis_transport_failed=true\n');
+          }
+          throw e;
+        }
+      }
       await wait(800*2**i+Math.random()*250);
     }
     throw Error('KIS retry limit '+tr_id);

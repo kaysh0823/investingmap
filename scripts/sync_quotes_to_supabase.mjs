@@ -431,7 +431,10 @@ export function toSupabaseRow(ticker, naver, krx, asOf, regularSession, _marketC
     ret_200d_pct: returns.ret_200d_pct ?? null,
     rs: krx?.rs ?? null,
     as_of: regularSession ? pair?.asOf ?? asOf : asOf,
-    regular_session: regularSession,
+    // This flag describes the price, not the clock at collection time.
+    regular_session: regularSession || (naver?.kisClose === true && krxClose != null
+      && pair?.last === krxClose && pair.asOf === collectedAt.toISOString()
+      && naver.regularQuote.source === 'kis'),
     // In-memory only — stripped before stock_quotes_latest upsert; used for
     // session-close history when KRX day OHLC is not published yet.
     // _basicLast is today's basic.last. prevCloseFromMobile is not a close.
@@ -2617,6 +2620,15 @@ async function main() {
     );
   }
 
+  if (useKis && !regularSession && kisBars.size && !skipLatestAndIntraday) {
+    const confirmed = rows.filter(r => r.regular_session && r.chg_1d_pct != null).length;
+    if (confirmed < rows.length * .98) {
+      throw Error('Incomplete regular close pairs');
+    }
+    // A partial provider response cannot erase a previously verified pair.
+    rows = rows.filter(r => !kisBars.has(r.ticker) || r.regular_session);
+    if (rows.length !== tickers.length) console.warn('Unpaired closing quotes skipped', tickers.length - rows.length);
+  }
   let upsertResult = { upserted: [], failed: [] };
   if (skipLatestAndIntraday) {
     console.log('  stock_quotes_latest upsert: skip (non-trading day / pre-open)');
@@ -2790,7 +2802,7 @@ async function main() {
     sectorRecordMs += Date.now() - tSectorIntraday;
     if (ir.frozen) intradayFrozen = true;
   } else if (syncSlot === 'regular_close') {
-    await syncSectorIntradayReturns({
+    const closeResult = await syncSectorIntradayReturns({
       hubIndex,
       quoteRows: rows,
       refs: refsForReturns,
@@ -2801,6 +2813,7 @@ async function main() {
       now: new Date(),
       krxHistory: krxReturnHistory,
     });
+    if (useKis && !closeResult.appended) throw Error('No regular close sector captures');
   } else {
     console.log(
       `  sector intraday returns: skip (not regular; slot=${syncSlot})`,
