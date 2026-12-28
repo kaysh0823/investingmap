@@ -94,7 +94,8 @@ export function chartSnapshot(hub,indices,days) {
         const base=sum(-1-n);
         lines[n]=base?Array.from({length:n+1},(_,i)=>round(100*sum(i-n-1)/base)):[];
       }
-      return {id,name:ko,count:stocks.length,lines,returns:[v.chg1dPct,v.ret5dPct,v.ret20dPct,v.ret50dPct,v.ret120dPct,v.ret200dPct]};
+      const cap=stocks.reduce((sum,q)=>sum+q.numerator*q.shares,0);
+      return {id,name:ko,count:stocks.length,cap,lines,returns:[v.chg1dPct,v.ret5dPct,v.ret20dPct,v.ret50dPct,v.ret120dPct,v.ret200dPct]};
     });
     data.modes[weight]={rows,daily,weekly,monthly};
   }

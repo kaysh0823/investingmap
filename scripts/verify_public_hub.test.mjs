@@ -24,6 +24,7 @@ test('all 29 sectors, four panels, 12 months and both weightings use only portal
   for(const m of Object.values(data.modes)){
     assert.equal(m.rows.length,29);
     for(const r of m.rows){
+      assert.equal(r.cap,r.count*37400);
       assert.equal(r.lines[200].length,201);
       assert.equal(r.lines[5][0],100);
       assert.equal(r.returns[1],1.36);
