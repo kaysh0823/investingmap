@@ -20,22 +20,25 @@ const groups = [
 ];
 const maps = new Map(groups.flatMap(([,items])=>items.map(([id,name])=>
   ['/'+id.split('_')[0]+'/korea_'+id+'_map',name])));
-export const publicScripts=['d3.v7.min','rs_color_scale','turnover_radius','map_tab_search','map_momentum','map_valuation','map_netmap','map_volatility_candles','map_volatility','map_perfcalendar_years','map_perfcalendar'].map(name=>'/js/'+name+'.js');
+export const publicScripts=['d3.v7.min','rs_color_scale','turnover_radius','map_tab_search','map_momentum','map_valuation','map_netmap','map_volatility_candles','map_volatility','map_perfcalendar_years','map_perfcalendar','map_supply_matrix'].map(name=>'/js/'+name+'.js');
 export const publicNetworks=new Set(groups.flatMap(([,items])=>items.map(([id])=>'/public/network/'+id+'.json')));
 export function destination(value) {
   const path = value?.split('?')[0].replace(/\.html$/, '');
   if(!maps.has(path))return '/';
   const tab=new URLSearchParams(value.split('?')[1]).get('tab');
-  return path+'?tab='+(['momentum','valuation','netmap','volatility-candles','volatility','perfcalendar'].includes(tab)?tab:'heatmap');
+  return path+'?tab='+(['momentum','valuation','netmap','volatility-candles','volatility','perfcalendar','supply-matrix'].includes(tab)?tab:'heatmap');
 }
 
 export function publicHub(next='/', error=false, detail=false) {
   const selected=maps.get(next.split('?')[0]);
   const loginOnly=!!selected&&!detail||error;
   const slug=next.split('?')[0].split('/korea_')[1]?.replace(/_map$/,'');
-  const sector=({semiconductor_front:'semifront',semiconductor_back:'semiback',
+  const sectorId=slug=>({semiconductor_front:'semifront',semiconductor_back:'semiback',
     kcontent_game:'gaming',kcontent_media:'kcontent',finance_bank:'banking',
     finance_securities:'securities',finance_insurance:'insurance'})[slug]||slug;
+  const sector=sectorId(slug);
+  const picker=groups.map(([title,items])=>`<optgroup label="${title}">${items.map(([id,name])=>
+    `<option data-id="${sectorId(id)}" value="/${id.split('_')[0]}/korea_${id}_map" ${id===(slug||'auto')?'selected':''}>${name}</option>`).join('')}</optgroup>`).join('');
   const menu=groups.map(([title,items])=>`<section><h2>${title}</h2>
     ${items.map(([id,name])=>`<a href="/${id.split('_')[0]}/korea_${id}_map">${name}<span aria-hidden="true">›</span></a>`).join('')}
     </section>`).join('');
@@ -45,6 +48,7 @@ export function publicHub(next='/', error=false, detail=false) {
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Investing Map · 한국 산업 지도</title>
+${detail?'<link rel="stylesheet" href="/js/map_supply_matrix.css">':''}
 <style>
 *{box-sizing:border-box}body{margin:0;background:#0d1117;color:#e6edf3;font:16px/1.55 system-ui,sans-serif;word-break:keep-all}
 main,header{width:min(1120px,92%);margin:auto}header,section a,.intro,form div{display:flex;align-items:center;justify-content:space-between}
@@ -68,6 +72,6 @@ ${portalStyle}</style></head><body data-network="${detail?slug:''}" data-sector=
 <input type="hidden" name="next" value="${next}">
 <div><input id="password" name="password" type="password" placeholder="비밀번호" autocomplete="current-password" required maxlength="256" ${loginOnly?'autofocus':''}><button>로그인</button></div>
 ${error?'<p role="alert">비밀번호를 다시 확인해 주세요.</p>':''}</form></div>
-${loginOnly?'':'</dialog>'+scripts+detailView}
+${loginOnly?'':'</dialog>'+scripts+detailView.replace('<!-- picker -->',picker)}
 <nav hidden id="maps" aria-label="산업별 지도">${menu}</nav></main></body></html>`;
 }

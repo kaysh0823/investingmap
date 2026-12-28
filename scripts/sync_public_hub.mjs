@@ -53,10 +53,10 @@ async function run(){
     if(current.ok){
       const {date:prev,chartsVersion}=await current.json();
       check(date>=prev,'Older data');
-      if(chartsVersion===1&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
+      if(chartsVersion===2&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
     }
   }
-  // Retain high/low only for the rolling momentum window.
+  // Keep OHLC, market cap and turnover for the rolling chart windows.
   // The most recent five sessions always come from the API, including high/low/turnover.
   let archive={};
   const archivePath='/_private/portal-history';
@@ -73,8 +73,8 @@ async function run(){
     const recent=i>=indices.length-2;
     const key=indices[i].date;
     const saved=archive[key];
-    if(i<indices.length-5&&saved?.length>=2000&&(i<indices.length-51||(saved[0].length>=6&&(i<indices.length-21||saved[0].length>=7)))){
-      days[i]=new Map(saved.map(([code,close,prev,high,low,cap,open])=>[code,{close,prev,high,low,cap,open}]));
+    if(i<indices.length-5&&saved?.length>=2000&&(i<indices.length-51||saved[0].length>=8)){
+      days[i]=new Map(saved.map(([code,close,prev,high,low,cap,open,turnover])=>[code,{close,prev,high,low,cap,open,turnover}]));
     }else{
       stage="stock "+key;
       days[i]=await readDay(key,i>=indices.length-5);
@@ -100,7 +100,8 @@ async function run(){
   const charts=publicCharts(data,indices,days,seed);
   check(Object.values(charts.candles).filter(b=>b.length===21&&b.at(-1).o>0).length>500&&
     Object.keys(charts.quotes).length>1500,'Incomplete volatility data');
-  data.chartsVersion=1;
+  check(Object.values(data.stocks).filter(s=>s.activity[50]).length>500,'Incomplete activity windows');
+  data.chartsVersion=2;
   const chartBody=JSON.stringify(charts);
   const body=JSON.stringify(data);
   console.log('Verified chart inputs',data.points.length,body.length);
@@ -108,7 +109,7 @@ async function run(){
   stage='publish';
   check(env.SITE_CHECK_TOKEN,'Missing publish token');
   const history=Object.fromEntries(indices.map(({date},i)=>[date,
-    Array.from(days[i],([code,r])=>i>=indices.length-51?[code,r.close,r.prev,r.high,r.low,r.cap,r.open]:[code,r.close,r.prev])]));
+    Array.from(days[i],([code,r])=>i>=indices.length-51?[code,r.close,r.prev,r.high,r.low,r.cap,r.open,r.turnover]:[code,r.close,r.prev])]));
   const encoded=gzipSync(JSON.stringify(history)).toString('base64');
   const result=await fetch(host+'/_private/publish',{method:'POST',redirect:'error',
     headers:{'X-Site-Check':env.SITE_CHECK_TOKEN,'Content-Type':'application/json'},

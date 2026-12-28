@@ -40,6 +40,10 @@ test('all 29 sectors, four panels, 12 months and both weightings use only portal
   assert.equal(sample.box.high50d,375);
   assert.ok(Math.abs(sample.box.low50d-324)<1e-6);
   assert.equal(sample.turnoverWon,200);
+  for(const n of [5,10,20,50]){
+    assert.equal(sample.activity[n].turnover,n*200);
+    assert.equal(sample.activity[n].returnPct,Math.round((374/(374-n)-1)*10000)/100);
+  }
   assert.ok(Number.isFinite(data.marketRs.kospiRs20));
   assert.equal(data.points[0].range,1.6);
   assert.equal(data.points[0].turnover,1000);
@@ -120,6 +124,8 @@ test('public heatmap opens first and preserves market-cap area across periods',a
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(element('views').firstElementChild.textContent,'히트맵');
   assert.equal(map.children.length,29);
+  assert.equal(element('industry-choice').querySelectorAll('option').length,29);
+  assert.equal(element('shortcuts').children.length,8);
   const geometry=()=>Array.from(map.children,b=>[b.style.left,b.style.top,b.style.width,b.style.height].map(parseFloat));
   const initial=geometry();
   const caps=data.modes.cap.rows.map(r=>r.cap).sort((a,b)=>b-a);
@@ -209,10 +215,10 @@ test('only reviewed chart assets and projected network routes are public',async(
   }})}};
   const visit=path=>onRequest({request:new Request('https://example.org'+path),env});
   for(const path of [...publicScripts,...publicNetworks])assert.equal((await visit(path)).status,200,path);
-  for(const path of ['/api/volatility_candles','/api/ticker_perf_calendar','/api/sector_perf_calendar','/data/hub_volatility_snapshot.json','/data/netmap/auto.json','/data/hub_valuation_snapshot.json','/js/live_quotes.js','/public/network/unknown.json']){
+  for(const path of ['/api/supply_matrix','/api/volatility_candles','/api/ticker_perf_calendar','/api/sector_perf_calendar','/data/hub_volatility_snapshot.json','/data/netmap/auto.json','/data/hub_valuation_snapshot.json','/js/live_quotes.js','/public/network/unknown.json']){
     assert.equal((await visit(path)).status,401,path);
   }
-  for(const tab of ['valuation','momentum','netmap','volatility','volatility-candles','perfcalendar']){
+  for(const tab of ['valuation','momentum','netmap','volatility','volatility-candles','perfcalendar','supply-matrix']){
     const path='/auto/korea_auto_map?tab='+tab;
     assert.equal(destination(path),path);
   }

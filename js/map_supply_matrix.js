@@ -75,6 +75,11 @@
     const extent = Math.max(0.01, d3.max(items, (item) => Math.max(Math.abs(item.x), Math.abs(item.y)))) * 1.12;
     const x = d3.scaleLinear().domain([-extent, extent]).range([0, plotWidth]);
     const y = x.copy().range([plotHeight, 0]);
+    if (labels.activity) {
+      x.domain([0, Math.max(0.01, d3.max(items, d=>d.x))*1.08]);
+      const limit=Math.max(0.01,d3.max(items,d=>Math.abs(d.y)))*1.12;
+      y.domain([-limit,limit]);
+    }
     const axisPct = (n) => d3.format('.3~g')(n) + '%';
     const valuePct = (n) => d3.format('+.3~g')(n) + '%';
     const svg = d3.select(root).append('svg').attr('width', width).attr('height', height)
@@ -122,7 +127,10 @@
 
   function paint() {
     const { companies, container, lang, onSelect } = options;
-    const labels = copy[lang] || copy.ko;
+    const labels = options.publicOnly ? {
+      ...copy.ko, title:'거래대금 매트릭스', x:'누적 거래대금 / 기준일 시총', y:'기간 수익률',
+      asOf:'공개 종가', empty:'선택한 기간의 거래대금과 가격 이력이 부족합니다.', activity:true
+    } : copy[lang] || copy.ko;
     const filters = container.querySelector('.supply-filters');
     const root = container.querySelector('.supply-chart');
     const status = container.querySelector('.supply-status');
@@ -151,7 +159,12 @@
     const focused = new URLSearchParams(global.location.search).get('ticker');
     const searchLib = global.InvestingMapTabSearch;
     const items = companies.flatMap((company) => {
-      const point = ratios(data.totals[company.ticker]?.[selected], company.mcapWon);
+      const row = data.totals[company.ticker]?.[selected];
+      let point;
+      if (options.publicOnly) {
+        if (!(company.mcapWon > 0) || !Number.isFinite(row?.turnover) || !Number.isFinite(row.returnPct)) return [];
+        point = { x:row.turnover / company.mcapWon * 100, y:row.returnPct };
+      } else point = ratios(row, company.mcapWon);
       if (!point) return [];
       const matched = query && searchLib.matches(company, query);
       return [{
@@ -200,7 +213,9 @@
         new ResizeObserver(() => { if (container.clientWidth && data) paint(); }).observe(container.querySelector('.supply-chart'));
       }
     }
-    if (!data && !pending && !failed) {
+    if (next.publicOnly) {
+      data = { totals:next.activity, windowAsOf:Object.fromEntries(periods.map(n=>[n,next.asOf])) };
+    } else if (!data && !pending && !failed) {
       const tickers = [...new Set(companies.map((company) => company.ticker).filter((ticker) => /^[A-Z0-9]{6}$/.test(ticker)))].sort();
       pending = load(tickers).then((result) => { data = result; }, () => { failed = true; })
         .finally(() => { pending = null; paint(); });

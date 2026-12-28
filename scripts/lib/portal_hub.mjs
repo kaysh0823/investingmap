@@ -78,7 +78,16 @@ export function chartSnapshot(hub,indices,days) {
         box['high'+n+'d']=Math.max(...window.map(r=>r[1]));
       }
     }
-    stocks[code]={name:bar.name,market:bar.market,turnoverWon:bar.turnover,box,cap:bar.cap,closes:closes.map(v=>v==null?null:round(v))};
+    // Public trading activity is unsigned. Never infer investor net flows from price moves.
+    const activity={};
+    let total=0;
+    for(let n=1;n<=50;n++){
+      const amount=days.at(-n).get(code)?.turnover;
+      if(!Number.isFinite(amount)||amount<0||ret(n)==null)break;
+      total+=amount;
+      if([5,10,20,50].includes(n))activity[n]={turnover:total,returnPct:round(ret(n))};
+    }
+    stocks[code]={activity,name:bar.name,market:bar.market,turnoverWon:bar.turnover,box,cap:bar.cap,closes:closes.map(v=>v==null?null:round(v))};
     const five=days.slice(-5).map(d=>d.get(code));
     if(!five.every(r=>r?.low>0&&r.high>=r.low&&r.turnover>=0)||ret(5)==null) continue;
     const adjusted=(r,i)=>closes.at(i-5)/r.close;

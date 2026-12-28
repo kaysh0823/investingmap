@@ -15,9 +15,23 @@ export const analysisPanels = `
 <p class="volatility-meta" id="volatility-hint">5일 변동폭 · 공개 종가 기준</p><div id="volatility-root"></div><div id="volatility-legend"></div></div></section>
 <section id="tab-perfcalendar" class="analysis"><div class="perfcalendar-wrap">
 <p class="perfcalendar-meta" id="perfcalendar-hint">전년 말 종가 = 100 · 신규 상장 종목은 첫 거래일 기준</p>
-<div id="perfcalendar-root"></div><div id="perfcalendar-legend"></div></div></section>`;
+<div id="perfcalendar-root"></div><div id="perfcalendar-legend"></div></div></section>
+<section id="tab-supply-matrix" class="analysis"><div class="bar"><h2>거래대금 매트릭스</h2>
+<button id="flow-login" type="button">외국인·기관 순매수 보기 · 로그인</button></div>
+<p>전체 거래대금과 주가 수익률을 비교합니다. 투자자별 순매수는 로그인 후 확인할 수 있습니다.</p>
+<div class="supply-wrap" id="supply-matrix-root"></div></section>`;
 
 export const portalStyle = `
+#industry-picker{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:9px 12px;border:1px solid #35485c;background:#132336;border-radius:10px}
+#industry-picker label{font-size:14px;font-weight:700;color:#a6d6ff}
+#portal #industry-choice{max-width:100%;min-width:0;color:white;background:#19324d;border-color:#486889}
+#shortcuts{flex:1 1 680px;display:flex;flex-wrap:wrap;gap:5px}
+#shortcuts a{flex:1 auto;text-align:center;color:#d9eaff;text-decoration:none;font-size:13px;padding:7px 5px;border-radius:6px;background:#243d58}
+#shortcuts a:hover,#shortcuts a:focus{background:#385e85}
+#shortcuts:empty{display:none}
+#portal #flow-login{color:#93d0ff}
+#portal #supply-matrix-root{padding:4px 0}
+@media(max-width:720px){#shortcuts{display:grid;grid-template-columns:repeat(3,1fr)}#shortcuts a{font-size:12px;padding:5px 1px}#industry-picker{gap:5px;padding:6px}#portal #industry-choice{flex:1}#portal #views button{font-size:12px}}
 #portal #panels>.analysis{overflow:auto;display:block}
 .analysis h2{margin-bottom:10px}
 .analysis p{font-size:13px;color:#acbed2}
@@ -155,6 +169,8 @@ header{position:absolute;top:2px;right:2%;width:auto;padding:0;border:0}header a
 `;
 export const portalView = `
 <div id="portal">
+<div id="industry-picker"><label for="industry-choice">산업별 분석</label>
+<select id="industry-choice"><!-- picker --></select><div id="shortcuts"></div></div>
 <div class="bar"><p id="asof" role="status">공공데이터 종가를 불러오는 중입니다.</p>
 <div id="weights" class="controls" hidden></div></div>
 <div class="controls" id="views" aria-label="허브 메뉴"></div>

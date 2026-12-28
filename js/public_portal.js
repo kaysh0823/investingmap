@@ -120,6 +120,10 @@
       tile.onpointerleave=tile.onblur=()=>{info.textContent=details;};
       tile.onclick=()=>{
         pinned=pinned===r.id?null:r.id;
+        if(!sector&&pinned){
+          const option=$('industry-choice').querySelector('[data-id="'+pinned+'"]');
+          if(option){option.selected=true;shortcuts();}
+        }
         for(const b of root.children)b.setAttribute('aria-pressed',String(b===tile && pinned!==null));
         info.textContent=details=pinned===null?hint:label;
       };
@@ -364,7 +368,18 @@
     $('links').replaceChildren(...items.slice(...rows).map(a=>a.cloneNode(true)));
   }
   const extraTabs=[[6,'모멘텀','momentum'],[7,'밸류에이션','valuation'],[8,'네트워크맵','netmap'],
-    [9,'변동성 캔들','volatility-candles'],[10,'변동성 분포','volatility'],[11,'퍼포먼스 캘린더','perfcalendar']];
+    [9,'변동성 캔들','volatility-candles'],[10,'변동성 분포','volatility'],[11,'퍼포먼스 캘린더','perfcalendar'],[12,'거래대금','supply-matrix']];
+  const analysisLinks=[extraTabs[0],extraTabs[6],...extraTabs.slice(3,6),extraTabs[1],extraTabs[2]];
+  function shortcuts(){
+    const choice=$('industry-choice');
+    if(sector)return;
+    $('shortcuts').replaceChildren(...[[0,'종목 히트맵','heatmap'],...analysisLinks].map(([id,label,key])=>{
+      const a=document.createElement('a');
+      a.href=choice.value+'?tab='+key;
+      a.textContent=id===12?'거래대금 매트릭스':label;
+      return a;
+    }));
+  }
   let chartRequest;
   function calendarAdapter(calendar,companies){
     function line(year,ticker){
@@ -437,6 +452,14 @@
     const market=data.marketRs||{};
     window.InvestingMapMarketRs=market;
     if(!window.d3){container.textContent='차트 라이브러리를 불러오지 못했습니다.';return;}
+    if(view===12){
+      const activity={};
+      for(const c of companies){
+        const stock=data.stocks[c.ticker],point=data.points.find(p=>p.code===c.ticker);
+        activity[c.ticker]=stock.activity||(point?{5:{turnover:point.turnover,returnPct:point.gain}}:{});
+      }
+      return window.InvestingMapSupplyMatrix.render({...opts,activity,asOf:data.date});
+    }
     if(view>=9)return historical(key,opts,url);
     if(view===6){
       if(!data.marketRs){container.textContent='공개 고가·저가 갱신 대기 중';return;}
@@ -469,12 +492,19 @@
       next.value=next.value.split('?')[0]+'?tab='+tab;
     }
     $('weights').hidden=!!industry||view>3||!data;
-    controls('views',[[0,'히트맵'],[1,industry?'기업 목록':'퍼포먼스'],[2,'수익률 추이'],[3,'수익률 순위'],[4,'산점도'],[5,'산업 지도'],...(industry?extraTabs:[])],view,i=>{view=i;render();});
+    controls('views',[[0,'히트맵'],[1,industry?'기업 목록':'퍼포먼스'],[2,'수익률 추이'],[3,'수익률 순위'],[4,'산점도'],...(industry?analysisLinks:[[5,'산업 지도']])],view,i=>{view=i;render();});
     [...$('views').children].forEach((b,i)=>{b.disabled=!data&&i!==5;});
     if(view>=6)analysis();else [sectorMap,pulse,trend,ranks,scatter,directory][view]();
   }
 
   async function start(){
+    shortcuts();
+    $('industry-choice').onchange=()=>{
+      if(!sector){pinned=$('industry-choice').selectedOptions[0].dataset.id;shortcuts();if(data&&view===0)sectorMap();return;}
+      const tab=extraTabs.find(t=>t[0]===view)?.[2]||'heatmap';
+      window.location.assign($('industry-choice').value+'?tab='+tab);
+    };
+    if(sector)$('flow-login').onclick=()=>$('auth').showModal();
     $('show-login').onclick=()=>$('auth').showModal();
     $('close-login').onclick=()=>$('auth').close();
     window.addEventListener('resize',()=>{if(!$('panels').hidden)render();});

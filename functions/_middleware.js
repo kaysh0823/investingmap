@@ -45,7 +45,7 @@ function redirect(location, token) {
 function hub(next, error=false, detail=false) {
   return new Response(publicHub(next,error,detail),{status:error?401:200,headers:{
     ...headers,'Content-Type':'text/html; charset=utf-8',
-    'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
+    'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   }});
 }
 
@@ -73,6 +73,11 @@ export async function onRequest({request,env,next}) {
     const asset=await env.ASSETS.fetch(new Request(url.origin+path,{method:request.method}));
     if(!asset.ok||!asset.headers.get('content-type')?.includes('application/json'))return reject(404);
     return new Response(asset.body,{headers:{...headers,'Content-Type':'application/json'}});
+  }
+  if(read && path==='/js/map_supply_matrix.css'){
+    const css=await env.ASSETS.fetch(new Request(url.origin+path,{method:request.method}));
+    if(!css.ok||!css.headers.get('content-type')?.includes('text/css'))return reject(404);
+    return new Response(css.body,{headers:{...headers,'Content-Type':'text/css; charset=utf-8'}});
   }
   if (read && (path==='/js/public_portal.js'||publicScripts.includes(path))) {
     const script=await env.ASSETS.fetch(new Request(url.origin+path,{method:request.method}));
