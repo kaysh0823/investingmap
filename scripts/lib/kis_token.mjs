@@ -61,6 +61,55 @@ async function issue(env){
   return {token:j.access_token,expires};
 }
 
+// Reserve five account-wide slots per D1 write. Discard expired slots instead
+// of sending a burst after a delayed network response or a suspended worker.
+export function sharedPacer(env){
+  const {auth}=codec(env);
+  let next=0,left=0,gap=0,last=0,queue=Promise.resolve();
+  async function call(op){
+    for(let i=0;i<5;i++){
+      try{
+        const r=await fetch(endpoint,{method:'POST',redirect:'error',signal:AbortSignal.timeout(10000),
+          headers:{'X-KIS-Vault':auth,'Content-Type':'application/json'},body:JSON.stringify({op})});
+        if(r.ok){
+          const result=await r.json();
+          if(!result.wait)return result;
+        }
+      }catch{}
+      await sleep(500*(i+1));
+    }
+    throw Error('Shared KIS rate reservation unavailable');
+  }
+  async function acquire(){
+    for(let n=0;n<5;n++){
+      if(!left){
+        const grant=await call('pace');
+        if(grant.count!==5||![220,400].includes(grant.gap)||!Number.isSafeInteger(grant.start)
+          ||Math.abs(Date.now()-grant.server)>15000)throw Error('Invalid KIS reservation');
+        next=grant.start;gap=grant.gap;left=grant.count;
+      }
+      while(left){
+        const at=next;
+        next+=gap;left--;
+        const wait=Math.max(at,last+gap)-Date.now();
+        if(wait>0)await sleep(wait);
+        if(Date.now()-at>80)continue;
+        last=Date.now();
+        return;
+      }
+    }
+    throw Error('Stale KIS reservations');
+  }
+  function enqueue(fn){
+    const job=queue.then(fn);
+    queue=job.catch(()=>{});
+    return job;
+  }
+  return {pace:()=>enqueue(acquire),cooldown:()=>enqueue(async()=>{
+    left=0;await call('cooldown');
+  })};
+}
+
 export function tokenProvider(env){
   let current,inFlight;
   async function load(){
@@ -74,10 +123,11 @@ export function tokenProvider(env){
       }
     }
   }
-  return async rejected=>{
+  const get=async rejected=>{
     if(current&&rejected!==current.token&&current.expires>Date.now()/1000+120)return current.token;
     inFlight??=load().finally(()=>{inFlight=null;});
     current=await inFlight;
     return current.token;
   };
+  return Object.assign(get,sharedPacer(env));
 }

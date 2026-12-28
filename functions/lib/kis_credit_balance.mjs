@@ -65,6 +65,7 @@ export async function fetchKisCreditPage(env, token, ticker, stlmYmd, attempt = 
     fid_input_date_1: stlmYmd,
   });
   const access=typeof token==='function'?await token():token;
+  await token?.pace?.();
   let res;
   let json = {};
   try {
@@ -92,6 +93,7 @@ export async function fetchKisCreditPage(env, token, ticker, stlmYmd, attempt = 
     await sleep(350);
     return fetchKisCreditPage(env, token, ticker, stlmYmd, attempt+1);
   }
+  if(json.msg_cd==='EGW00201'||res.status===429)await token?.cooldown?.();
   const throttled = json.msg_cd === 'EGW00201' || res.status === 429 || res.status >= 500;
   if (throttled && attempt < 6) {
     await sleep(500 * (attempt + 1));

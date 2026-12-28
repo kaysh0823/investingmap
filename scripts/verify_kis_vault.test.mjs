@@ -45,7 +45,8 @@ test('expired market authorization renews and retries the same read',async t=>{
   const expires=Math.floor(Date.now()/1000)+3600;
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(url===endpoint){
-      const {invalid}=JSON.parse(opts.body);
+      const {invalid,op}=JSON.parse(opts.body);
+      if(op==='pace')return Response.json({start:Date.now(),server:Date.now(),gap:220,count:5});
       seen.push(invalid??0);
       return Response.json({box:c.seal(invalid?'new':'old'),expires,version:invalid?2:1});
     }
@@ -55,4 +56,22 @@ test('expired market authorization renews and retries the same read',async t=>{
   });
   assert.equal((await client(env).detail('005930')).stck_shrn_iscd,'005930');
   assert.deepEqual(seen,[0,1]);
+});
+
+test('concurrent account reservations never overlap and cooldown applies across clients',async()=>{
+  const sql=new DatabaseSync(':memory:');
+  sql.exec(fs.readFileSync('scripts/kis-vault.sql','utf8'));
+  const db={prepare:q=>({bind:(...args)=>({first:()=>sql.prepare(q).get(...args)})})};
+  const {auth}=codec(env);
+  sql.prepare('INSERT INTO kis_vault(id) VALUES(?)').run(createHash('sha256').update(auth).digest('hex'));
+  const call=async op=>(await vault(db,new Request(endpoint,{method:'POST',
+    headers:{'X-KIS-Vault':auth},body:JSON.stringify({op})}))).json();
+  const grants=(await Promise.all([call('pace'),call('pace'),call('pace')])).sort((a,b)=>a.start-b.start);
+  assert.equal(grants[0].gap,220);
+  for(let i=1;i<3;i++)assert.ok(grants[i].start>=grants[i-1].start+1100);
+  await call('cooldown');
+  const slow=await call('pace');
+  assert.equal(slow.gap,400);
+  assert.ok(slow.start>=slow.server+3800);
+  sql.close();
 });

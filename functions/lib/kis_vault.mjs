@@ -14,6 +14,24 @@ export async function vault(db, req) {
     if(Number(req.headers.get('content-length'))>8192)return deny();
     const {op,lease,box,expires,invalid,rows,batch}=await req.json();
     const now=Math.floor(Date.now()/1000);
+    // A reservation belongs to one credential scope. A single atomic write
+    // prevents simultaneous workers from allocating overlapping time windows.
+    if(op==='pace'||op==='cooldown'){
+      const ms=Date.now();
+      if(op==='cooldown'){
+        await first(`INSERT INTO kis_pace(id,next_ms,slow_until) VALUES(?,?,?)
+          ON CONFLICT(id) DO UPDATE SET next_ms=max(next_ms,excluded.next_ms),
+          slow_until=max(slow_until,excluded.slow_until) RETURNING next_ms`,id,ms+4000,ms+60000);
+        return reply(true);
+      }
+      const grant=await first(`INSERT INTO kis_pace(id,next_ms) VALUES(?,?+1100)
+        ON CONFLICT(id) DO UPDATE SET next_ms=max(next_ms,?)+
+          CASE WHEN slow_until>? THEN 2000 ELSE 1100 END
+        WHERE next_ms<=? RETURNING next_ms,slow_until`,id,ms+250,ms+250,ms,ms+10000);
+      if(!grant)return reply({wait:true});
+      const gap=grant.slow_until>ms?400:220;
+      return reply({start:grant.next_ms-gap*5,gap,count:5,server:ms});
+    }
     if(op==='observe'){
       if(now>Date.parse('2026-12-29T16:30:00+09:00')/1000||!/^\d{6,16}-\d{1,4}-\d{1,7}$/.test(batch)||
          !Array.isArray(rows)||!rows.length||rows.length>100||
