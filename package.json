@@ -98,9 +98,11 @@
     "dev:quotes": "node scripts/dev_quotes_server.mjs"
   },
   "dependencies": {
-    "iconv-lite": "^0.6.3"
+    "iconv-lite": "^0.6.3",
+    "lightweight-charts": "5.2.1"
   },
   "devDependencies": {
+    "json5": "2.2.3",
     "linkedom": "0.18.14"
   }
 }

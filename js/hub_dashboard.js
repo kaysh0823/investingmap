@@ -49,7 +49,7 @@
   var rsTop10Ready = false;
   var moversReady = false;
   var swrHold = null;
-  var fxRate = 1400;
+  var fxRate = typeof document!=='undefined' && document.body?.dataset?.publicPrices ? null : 1400;
   var hubSectorReturnsMeta = { mcapRecentDd: null, effectiveAnchorDd: null };
   var hubSectorPollTimer = null;
 
@@ -646,7 +646,8 @@
     var weight = weightPct.toFixed(1) + '%';
     if (won == null || !isFinite(won) || won <= 0) return I18N[lang].noData;
     if (lang === 'en') {
-      var rate = fxRate > 0 ? fxRate : 1400;
+      var rate = fxRate;
+      if(!rate)return (won/1e9).toFixed(2)+'B KRW ('+weight+')';
       var billions = (won / rate) / 1e9;
       return billions.toFixed(2) + 'B (' + weight + ')';
     }
@@ -657,7 +658,8 @@
   function formatMcapValue(won, lang) {
     if (won == null || !isFinite(won) || won <= 0) return I18N[lang].noData;
     if (lang === 'en') {
-      var rate = fxRate > 0 ? fxRate : 1400;
+      var rate = fxRate;
+      if(!rate)return (won/1e9).toFixed(2)+'B KRW';
       return ((won / rate) / 1e9).toFixed(2) + 'B';
     }
     var trimmed = Math.round(won / 1e10) * 1e10;
@@ -668,7 +670,8 @@
   function formatTurnoverValue(won, lang) {
     if (won == null || !isFinite(won) || won <= 0) return I18N[lang].noData;
     if (lang === 'en') {
-      var rate = fxRate > 0 ? fxRate : 1400;
+      var rate = fxRate;
+      if(!rate)return (won/1e9).toFixed(2)+'B KRW';
       return ((won / rate) / 1e9).toFixed(2) + 'B';
     }
     if (won >= 1e12) return (won / 1e12).toFixed(2) + '\uC870\uC6D0';

@@ -12,7 +12,7 @@ import {publicNetworks} from '../functions/lib/public_hub.mjs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
-import { assetVersion } from './asset_versions.mjs';
+import { stampAssetVersions } from './asset_versions.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(repo, 'dist');
@@ -94,22 +94,27 @@ for (const d of rootDirs) {
 
 // Only editorial graph fields cross the public boundary.
 fs.mkdirSync(join(out,'public/network'),{recursive:true});
+const publicNames=new Map(Object.values(JSON.parse(fs.readFileSync(join(repo,'data/hub_index.json'))).sectors)
+  .flatMap(s=>s.companies.map(c=>[c.ticker,c.nameEn])));
 for(const path of publicNetworks){
   const raw=JSON.parse(fs.readFileSync(join(repo,'data/netmap',path.split('/').pop()),'utf8'));
   const {asOf,chains,edgeTypes}=raw;
   const nodes=raw.nodes.map(({id,type,ticker,nameKo,nameEn,market,country,chain,role,exchange})=>
-    ({id,type,ticker,nameKo,nameEn,market,country,chain,role,exchange}));
+    ({id,type,ticker,nameKo,nameEn:publicNames.get(ticker)||nameEn,market,country,chain,role,exchange}));
   const edges=raw.edges.map(({id,source,target,type,labelKo,confidence,evidence})=>
     ({id,source,target,type,labelKo,confidence,evidence:(evidence||[]).filter(e=>/^https?:\/\//i.test(e.url)).map(({url})=>({url}))}));
   fs.writeFileSync(join(out,path),JSON.stringify({asOf,chains,edgeTypes,nodes,edges}));
 }
 
-const supplyVersion = assetVersion('js/map_supply_matrix.js');
+for(const name of rootFiles.filter(f=>f.endsWith('.html'))){
+  const file=join(out,name);
+  fs.writeFileSync(file,stampAssetVersions(fs.readFileSync(file,'utf8')));
+}
 for (const dir of rootDirs.filter((name) => !ALWAYS_DIRS.includes(name))) {
   for (const name of fs.readdirSync(join(out, dir)).filter(isKoreaMapHtml)) {
     const file = join(out, dir, name);
     const before = fs.readFileSync(file, 'utf8');
-    const after = before.replace(/(map_supply_matrix\.js\?v=)[\w.-]+/g, '$1' + supplyVersion);
+    const after = stampAssetVersions(before);
     if (after !== before) fs.writeFileSync(file, after);
   }
 }

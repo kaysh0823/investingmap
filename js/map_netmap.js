@@ -1000,13 +1000,7 @@
       btn.addEventListener('click', function () {
         var code = btn.getAttribute('data-ticker');
         var nm = btn.getAttribute('data-name');
-        try {
-          global.InvestingMapCandleModal.open(code, nm);
-        } catch (err) {
-          try {
-            global.InvestingMapCandleModal.open({ ticker: code, name: nm });
-          } catch (e2) {}
-        }
+        global.InvestingMapCandleModal.open({ ticker: code, name: nm });
       });
     }
   }

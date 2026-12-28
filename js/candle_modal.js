@@ -7,7 +7,8 @@
   'use strict';
 
   /** lightweight-charts is not on cdnjs; jsDelivr serves the npm standalone build. */
-  var LWC_SRC =
+  var publicPrices = !!global.document?.body?.dataset?.publicPrices;
+  var LWC_SRC = publicPrices ? '/public/layout/lwc.js' :
     'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js';
 
   var RANGES = ['3m', '6m', '1y', '2y', '3y', '5y'];
@@ -38,6 +39,7 @@
     { key: 'norm', stretch: 16 },
     { key: 'range', stretch: 15 },
   ];
+  if (publicPrices) PANES = PANES.filter(function(p){ return p.key !== 'investor'; });
   /** lightweight-charts draws a 1px separator between panes. */
   var PANE_SEPARATOR_PX = 1;
   /**
@@ -1571,8 +1573,8 @@
         fmtNum(b.macd, 2) + ' / ' + fmtNum(b.macdSignal, 2),
       );
     }
-    html += hoverTipRow(labels.institutionalBandwidthRank, fmtNum(b.institutionalBandwidthRank, 1));
-    html += hoverTipRow(labels.foreignBandwidthRank, fmtNum(b.foreignBandwidthRank, 1));
+    if (!publicPrices) html += hoverTipRow(labels.institutionalBandwidthRank, fmtNum(b.institutionalBandwidthRank, 1));
+    if (!publicPrices) html += hoverTipRow(labels.foreignBandwidthRank, fmtNum(b.foreignBandwidthRank, 1));
     if (typeof b.bbw === 'number' && isFinite(b.bbw)) {
       html += hoverTipRow(labels.bbw, fmtNum(b.bbw, 1) + '%');
     }
@@ -1674,7 +1676,7 @@
       labels.macdHist +
       ' ' +
       fmtNum(b.macdHist, 2);
-    text +=
+    if (!publicPrices) text +=
       ' · ' + labels.institutionalBandwidthRank + ' ' + fmtNum(b.institutionalBandwidthRank, 1) +
       ' · ' + labels.foreignBandwidthRank + ' ' + fmtNum(b.foreignBandwidthRank, 1);
     text +=
@@ -1730,7 +1732,7 @@
         background: { type: 'solid', color: colors.bg },
         textColor: colors.muted,
         fontSize: AXIS_FONT_SIZE,
-        attributionLogo: false,
+        attributionLogo: publicPrices,
         // Panes are sized from the data, not dragged, so the handles only add noise.
         panes: { enableResize: false, separatorColor: colors.border },
       },
@@ -1868,19 +1870,21 @@
       return { priceRange: { minValue: 0, maxValue: 100 } };
     }
 
-    var institutionalBandwidthRankSeries = addLine('investor', {
-      color: '#e3b341',
-      title: t().institutionalBandwidthRank,
-      autoscaleInfoProvider: supplyRankScale,
-    });
-    institutionalBandwidthRankSeries.setData(data.institutionalBandwidthRankLine);
+    if (!publicPrices) {
+      var institutionalBandwidthRankSeries = addLine('investor', {
+        color: '#e3b341',
+        title: t().institutionalBandwidthRank,
+        autoscaleInfoProvider: supplyRankScale,
+      });
+      institutionalBandwidthRankSeries.setData(data.institutionalBandwidthRankLine);
 
-    var foreignBandwidthRankSeries = addLine('investor', {
-      color: '#58a6ff',
-      title: t().foreignBandwidthRank,
-      autoscaleInfoProvider: supplyRankScale,
-    });
-    foreignBandwidthRankSeries.setData(data.foreignBandwidthRankLine);
+      var foreignBandwidthRankSeries = addLine('investor', {
+        color: '#58a6ff',
+        title: t().foreignBandwidthRank,
+        autoscaleInfoProvider: supplyRankScale,
+      });
+      foreignBandwidthRankSeries.setData(data.foreignBandwidthRankLine);
+    }
 
     var bbwSeries = addLine('norm', { color: '#f0883e', title: 'BBW% 20/125' });
     bbwSeries.setData(data.bbwLine);
@@ -2029,7 +2033,7 @@
         // of daily source bars, regardless of the selected display range.
         var requestRange = state.interval === 'weekly' ? '5y' : range;
         var ohlcP = fetchOhlcJson(code, requestRange, state.interval);
-        var quotesP = fetch(quotesApiUrl(code), { credentials: 'same-origin' })
+        var quotesP = publicPrices ? Promise.resolve(null) : fetch(quotesApiUrl(code), { credentials: 'same-origin' })
           .then(function (res) {
             if (!res.ok) return null;
             return res.json();

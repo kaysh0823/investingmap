@@ -122,6 +122,9 @@
       el.hidden = true;
       return;
     }
+    if(p.closingOnly){
+      el.textContent=state.lang==='en'?'Previous close to latest close':'전일 종가 대비 최근 종가';el.hidden=false;return;
+    }
     var parts = [];
     if (global.InvestingMapReturnsBadge && global.InvestingMapReturnsBadge.format) {
       try {
@@ -201,7 +204,7 @@
   }
 
   function sectorName(entry) {
-    if (state.lang === 'en') return SECTOR_NAMES_EN[entry.sector] || entry.name || entry.sector;
+    if (state.lang === 'en') return entry.nameEn || SECTOR_NAMES_EN[entry.sector] || entry.name || entry.sector;
     return entry.name || entry.sector;
   }
 
@@ -328,7 +331,8 @@
     var innerHeight = height - margin.top - margin.bottom;
     var allPoints = lines.reduce(function (out, line) { return out.concat(line.series); }, []);
     var xDomain = d3.extent(allPoints, function (point) { return point.t; });
-    if (state.horizon === '1d') {
+    var closePair = state.horizon === '1d' && state.payload?.closingOnly;
+    if (state.horizon === '1d' && !closePair) {
       var sessionDay = state.payload && state.payload.tradeDate;
       if (!sessionDay && allPoints.length) {
         var kst = new Date(allPoints[0].t.getTime() + 9 * 60 * 60 * 1000);
@@ -388,10 +392,10 @@
       .attr('fill', 'var(--text-muted)').attr('font-size', 9)
       .text(COPY[state.lang].base + ' 100');
 
-    var xFormat = state.horizon === '1d' ? d3.timeFormat('%H:%M') : d3.timeFormat('%m/%d');
+    var xFormat = state.horizon === '1d' && !closePair ? d3.timeFormat('%H:%M') : d3.timeFormat('%m/%d');
     plot.append('g').attr('class', 'hub-trend-axis')
       .attr('transform', 'translate(0,' + innerHeight + ')')
-      .call(d3.axisBottom(x).ticks(mobile ? 4 : 7).tickFormat(xFormat));
+      .call(d3.axisBottom(x).ticks(mobile ? 4 : 7).tickValues(closePair?xDomain:null).tickFormat(xFormat));
     plot.append('g').attr('class', 'hub-trend-axis')
       .call(d3.axisLeft(y).tickValues(yTicks).tickFormat(function (value) {
         return state.horizon === '1d' ? format1dYTick(value) : Number(value).toFixed(0);
@@ -522,7 +526,7 @@
         marker.attr('cx', px).attr('cy', py).attr('fill', best.line.color).style('display', null);
         if (tooltip) {
           var change = best.point.v - 100;
-          var dateText = state.horizon === '1d'
+          var dateText = state.horizon === '1d' && !closePair
             ? d3.timeFormat('%Y-%m-%d %H:%M')(best.point.t)
             : d3.timeFormat('%Y-%m-%d')(best.point.t);
           tooltip.innerHTML = '<strong></strong><span></span><br><span></span>';

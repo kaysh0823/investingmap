@@ -18,7 +18,7 @@ const groups = [
 ];
 const maps = new Map(groups.flatMap(([,items])=>items.map(([id,name])=>
   ['/'+id.split('_')[0]+'/korea_'+id+'_map',name])));
-export const publicScripts=['/js/d3.v7.min.js','/public/layout/home.js','/public/layout/map.js'];
+export const publicScripts=['/public/layout/lwc.js','/public/layout/info.js','/js/d3.v7.min.js','/public/layout/home.js','/public/layout/map.js'];
 export const publicNetworks=new Set(groups.flatMap(([,items])=>items.map(([id])=>'/public/network/'+id+'.json')));
 export function destination(value) {
   const path = value?.split('?')[0].replace(/\.html$/, '');

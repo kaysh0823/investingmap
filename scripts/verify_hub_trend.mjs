@@ -149,7 +149,7 @@ assert.deepEqual(
   };
   const hubIndex = {
     sectors: {
-      semi: {
+      semifront: {
         meta: { ko: '반도체' },
         companies: [{ ticker: '042700' }, { ticker: '007660' }],
       },
@@ -177,7 +177,7 @@ assert.deepEqual(
     },
   };
   const { sectors } = buildDailySectorSeriesFromRefs(hubIndex, refs, source, 20);
-  const semi = sectors.find((s) => s.sector === 'semi');
+  const semi = sectors.find((s) => s.sector === 'semifront');
   assert.ok(semi?.series?.length >= 2, 'semi daily series');
   assert.equal(semi.series[0].v, 100, 'window start rebased to 100');
   const tipPct = returnPctFromRebasedSeries(semi.series);
@@ -192,7 +192,7 @@ assert.deepEqual(
 
 const api = fs.readFileSync(path.join(ROOT, 'functions', 'api', 'hub_trend.js'), 'utf8');
 for (const marker of [
-  "CACHE_VERSION = '/api/hub_trend/cache/v24'",
+  "CACHE_VERSION = '/api/hub_trend/cache/v28'",
   'cachePath',
   'buildHubTrendPayload',
   'X-Hub-Anchor',

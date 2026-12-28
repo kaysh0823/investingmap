@@ -1,3 +1,4 @@
+import {readPriceSeed,extendPrices,publicFx} from './lib/public_prices.mjs';
 // Public inputs only. Existing market DB is used for a read-only comparison, never as a fallback.
 import {publicCharts} from './lib/portal_charts.mjs';
 import fs from 'node:fs';
@@ -48,12 +49,14 @@ async function run(){
   check(indices.length>=265,'Short history');
   const date=iso(indices.at(-1).date);
   console.log('Portal date',date);
+  let prior,previousFx;
   if(live){
     const current=await fetch(host+'/public/market.json',{redirect:'error'});
     if(current.ok){
-      const {date:prev,chartsVersion}=await current.json();
+      const {date:prev,chartsVersion,fx}=await current.json();
+      previousFx=fx;
       check(date>=prev,'Older data');
-      if(chartsVersion===2&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
+      if(chartsVersion===3&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
     }
   }
   // Keep OHLC, market cap and turnover for the rolling chart windows.
@@ -73,8 +76,8 @@ async function run(){
     const recent=i>=indices.length-2;
     const key=indices[i].date;
     const saved=archive[key];
-    if(i<indices.length-5&&saved?.length>=2000&&(i<indices.length-51||saved[0].length>=8)){
-      days[i]=new Map(saved.map(([code,close,prev,high,low,cap,open,turnover])=>[code,{close,prev,high,low,cap,open,turnover}]));
+    if(i<indices.length-5&&saved?.length>=2000&&(i<indices.length-51||saved[0].length>=9)){
+      days[i]=new Map(saved.map(([code,close,prev,high,low,cap,open,turnover,volume])=>[code,{close,prev,high,low,cap,open,turnover,volume}]));
     }else{
       stage="stock "+key;
       days[i]=await readDay(key,i>=indices.length-5);
@@ -92,7 +95,7 @@ async function run(){
   if(live){
     const old=await fetch(host+chartsPath,{redirect:'error'});
     if(old.ok){
-      const prior=await old.json();
+      prior=await old.json();
       check(prior.source===data.source,'Invalid calendar source');
       Object.assign(seed,prior.calendar);
     }else check(old.status===503,'Chart storage unavailable');
@@ -101,7 +104,9 @@ async function run(){
   check(Object.values(charts.candles).filter(b=>b.length===21&&b.at(-1).o>0).length>500&&
     Object.keys(charts.quotes).length>1500,'Incomplete volatility data');
   check(Object.values(data.stocks).filter(s=>s.activity[50]).length>500,'Incomplete activity windows');
-  data.chartsVersion=2;
+  charts.priceTail=extendPrices(readPriceSeed(),data,indices,days,prior);
+  data.fx=await publicFx(previousFx);
+  data.chartsVersion=3;
   const chartBody=JSON.stringify(charts);
   const body=JSON.stringify(data);
   console.log('Verified chart inputs',data.points.length,body.length);
@@ -109,7 +114,7 @@ async function run(){
   stage='publish';
   check(env.SITE_CHECK_TOKEN,'Missing publish token');
   const history=Object.fromEntries(indices.map(({date},i)=>[date,
-    Array.from(days[i],([code,r])=>i>=indices.length-51?[code,r.close,r.prev,r.high,r.low,r.cap,r.open,r.turnover]:[code,r.close,r.prev])]));
+    Array.from(days[i],([code,r])=>i>=indices.length-51?[code,r.close,r.prev,r.high,r.low,r.cap,r.open,r.turnover,r.volume]:[code,r.close,r.prev])]));
   const encoded=gzipSync(JSON.stringify(history)).toString('base64');
   const result=await fetch(host+'/_private/publish',{method:'POST',redirect:'error',
     headers:{'X-Site-Check':env.SITE_CHECK_TOKEN,'Content-Type':'application/json'},
