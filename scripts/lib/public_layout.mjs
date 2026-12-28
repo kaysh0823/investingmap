@@ -10,7 +10,7 @@ export function layout(source,id='',slug=''){
   const {document:d}=parseHTML(source);
   const styles=[...d.head.querySelectorAll('style')].map(e=>e.outerHTML).join('\n');
   const body=d.body;
-  const selectors=id?'.header,.tabs,.tab-content,#map-editorial,#im-trust-footer,#im-seo-related':'.site-header,.hub-main,#im-trust-footer';
+  const selectors=id?'.header,.tabs,.tab-content,#bio-filters,#map-editorial,#im-trust-footer,#im-seo-related':'.site-header,.hub-main,#im-trust-footer';
   for(const e of [...body.children])if(!e.matches(selectors))e.remove();
   const meta={};
   if(id){
@@ -91,8 +91,34 @@ export function buildLayouts(repo,out){
     const source=slug==='bio'?read('bio/korea_bio_map.inline.js'):html;
     const literal=name=>JSON5.parse(source.split('const '+name+' = ')[1].split(/;\s*\r?\n/)[0]);
     const labels=literal('T');
+    if(id==='robot')for(const lang of ['ko','en']){
+      for(const field of ['thLast','th52High','th52Lo','thPosition']){
+        if(!labels[lang][field])throw Error('Missing robot column '+lang+' '+field);
+      }
+    }
     translations[id]=labels;
     const members=literal('koreanCompanies'),colors=literal('CHAIN_COLORS');
+    // The signed biotech table applies the reviewed profiles and ordered
+    // therapy/technology tags after the static HTML has been generated.
+    if(id==='bio'){
+      labels.bioGroups=[literal('bioAreas'),literal('bioTech')];
+      const tags=labels.bioGroups.flat();
+      const profiles=literal('bioProfiles');
+      for(const c of members){
+        const profile=profiles[c.ticker];
+        if(!Array.isArray(profile)||profile.length!==4||profile.some(v=>!v?.trim()))
+          throw Error('Missing bilingual biotech profile: '+c.ticker);
+        [c.semType,c.semTypeEn,c.products,c.productsEn]=profile;
+        const matches=tags.filter(tag=>tag[2].split(' ').includes(c.ticker));
+        if(matches.length){
+          c.semType=matches.map(tag=>tag[0]).join(' · ');
+          c.semTypeEn=matches.map(tag=>tag[1]).join(' · ');
+        }
+        const info=shell.meta[c.ticker]??=[c.chain,'','',''];
+        info[1]=c.semType;
+        info[2]=c.products;
+      }
+    }
     if(id==='holdings')for(const {ticker} of sector.companies){
       const profile=holdings.get(ticker);
       if(profile&&!members.some(c=>c.ticker===ticker)){
@@ -128,6 +154,7 @@ export function buildLayouts(repo,out){
     ${calendarLine.toString()}
     ${read('js/public_portal.js')}
     (function(fetch,sessionStorage){
+      if(typeof imInitialLang==='function')document.documentElement.lang=imInitialLang('ko');
       ${names.map(name=>read('js/'+name+'.js')).join('\n;\n')}
       ${tail}
     })(publicData,publicSession);

@@ -2802,6 +2802,8 @@
     }
 
     function applyLang() {
+      const logout = document.querySelector('form[action="/logout"] button');
+      if (logout) logout.textContent = lang === 'en' ? 'Log out' : '로그아웃';
       const t = T[lang];
       document.documentElement.setAttribute('lang', lang === 'en' ? 'en' : 'ko');
       try { localStorage.setItem('im_lang', lang); } catch (e) { }

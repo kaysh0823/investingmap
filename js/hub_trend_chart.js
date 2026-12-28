@@ -20,7 +20,7 @@
     cosmetics: 'Cosmetics', gaming: 'Gaming', kcontent: 'Entertainment & Media', bio: 'Bio & pharma',
     robot: 'Robotics', auto: 'Automotive', medtech: 'MedTech', banking: 'Banking', securities: 'Securities', insurance: 'Insurance',
     construction: 'Construction', software: 'IT & software', holdings: 'Holdings',
-    telecom: 'Telecom',
+    telecom: 'Telecom', chemical: 'Chemicals & Refining', travel: 'Travel & Airlines',
   };
   var COPY = {
     ko: {
@@ -204,7 +204,7 @@
   }
 
   function sectorName(entry) {
-    if (state.lang === 'en') return entry.nameEn || SECTOR_NAMES_EN[entry.sector] || entry.name || entry.sector;
+    if (state.lang === 'en') return SECTOR_NAMES_EN[entry.sector] || entry.nameEn || entry.name || entry.sector;
     return entry.name || entry.sector;
   }
 

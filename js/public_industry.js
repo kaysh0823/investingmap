@@ -45,11 +45,54 @@
       console.warn('공개 차트',err);
     }
   }
+  const bioSelected=[new Set(),new Set()];
+  const matchesBio=c=>bioSelected.every(group=>!group.size||
+    [...group].some(tag=>tag[2].split(' ').includes(c.ticker)));
+  function renderBioTags(){
+    const panel=$('bio-filters');
+    if(!panel)return;
+    panel.hidden=tab==='netmap'||tab==='supply-matrix';
+    const en=lang==='en',groups=translations.bio.bioGroups;
+    const label=tag=>tag[en?1:0];
+    const chosen=bioSelected.flatMap(set=>Array.from(set,label));
+    const matches=chosen.length?companies.filter(matchesBio):[];
+    panel.querySelector('.bio-heading').textContent=(en?'Therapeutic areas & technologies':'치료 분야 · 기술 태그')
+      +(chosen.length?'  ·  '+chosen.join(', ')+' ('+matches.length+')':'');
+    const options=panel.querySelector('.bio-options');
+    options.replaceChildren();
+    function button(parent,text,fn){
+      const b=document.createElement('button');
+      b.type='button';b.textContent=text;parent.append(b);
+      b.onclick=()=>{
+        const index=[...options.querySelectorAll('button')].indexOf(b);
+        fn();show(tab);options.querySelectorAll('button')[index]?.focus({preventScroll:true});
+      };
+      return b;
+    }
+    groups.forEach((tags,i)=>{
+      const row=document.createElement('div'),title=document.createElement('strong');
+      title.textContent=i?(en?'Technology':'기술'):(en?'Therapeutic area':'치료 분야');
+      row.setAttribute('role','group');row.setAttribute('aria-label',title.textContent);
+      row.append(title);options.append(row);
+      const set=bioSelected[i];
+      for(const tag of tags)button(row,label(tag),()=>{if(!set.delete(tag))set.add(tag)})
+        .setAttribute('aria-pressed',String(set.has(tag)));
+    });
+    const reset=document.createElement('div');options.append(reset);
+    button(reset,en?'Reset tags':'태그 초기화',()=>bioSelected.forEach(set=>set.clear()));
+    reset.append(en?'Any within each group, both groups combined.':'그룹 안에서는 하나 이상, 두 그룹은 모두 일치하는 기업을 표시합니다.');
+    if(chosen.length&&!matches.length)reset.append(en?' No matches.':' 일치하는 기업이 없습니다.');
+    let style=$('bio-tile-highlights');
+    if(!style){style=document.createElement('style');style.id='bio-tile-highlights';document.head.append(style);}
+    const selectors=matches.filter(c=>/^[A-Z0-9]{6}$/.test(c.ticker)).map(c=>'[data-ticker="'+c.ticker+'"]');
+    style.textContent=selectors.length?'#heatmap-root .hm-tile:is('+selectors.join(',')+') > rect:first-of-type{stroke:#ffdf40;stroke-width:4px;outline:1px solid #172033;outline-offset:-4px}':'';
+  }
   function analysis(){
     const key=extraTabs[view-6][2];
     const container=key==='volatility-candles'?$('mm-volatility'):$(key+'-root');
     const onSelect=c=>detail(c.ticker);
-    const localized=lang==='en'&&view!==12?companies.map(c=>({...c,chain:chainName(c.chain)})):companies;
+    const pool=view===12||view===8?companies:companies.filter(matchesBio);
+    const localized=lang==='en'&&view!==12?pool.map(c=>({...c,chain:chainName(c.chain)})):pool;
     const opts={container,publicOnly:true,companies:localized,lang,legend:$(key+'-legend'),onSelect};
     const url='/public/network/'+document.body.dataset.network+'.json';
     const market=data.marketRs||{};
@@ -109,7 +152,7 @@
   if(!['ko','en'].includes(lang))lang='ko';
   const filters=new Set();
   let marketFilter='',sort='quotePosition',direction=-1;
-  const enTabs=['🔥 Sector heatmap','📊 Momentum matrix','📊 Supply matrix','📊 Volatility measurement','📉 Volatility distribution','📅 Performance calendar','⚖️ Valuation','🕸️ Network map','📋 Companies & filters'];
+  const enTabs=['🔥 Sector heatmap','📊 Momentum matrix','📊 Supply matrix','📊 Volatility measurement','📉 Volatility Distribution','📅 Performance Calendar','⚖️ Valuation','🕸️ Network map','📋 Companies & filters'];
   const buttons=[...document.querySelectorAll('.tab-btn')];
   const koTabs=buttons.map(b=>b.textContent);
   koTabs[3]='📊 변동성 측정';
@@ -158,7 +201,7 @@
       v=>!v?filters.clear():filters.has(v)?filters.delete(v):filters.add(v));
     chips('market-chips',companies.map(c=>c.market),v=>v===marketFilter,v=>marketFilter=v);
     const query=$('search-input').value.trim().toLowerCase();
-    const rows=companies.filter(c=>(!filters.size||filters.has(c.chain))&&(!marketFilter||c.market===marketFilter)&&
+    const rows=companies.filter(c=>matchesBio(c)&&(!filters.size||filters.has(c.chain))&&(!marketFilter||c.market===marketFilter)&&
       [c.name,c.nameEn,c.ticker,c.products,c.productsEn,c.semType,c.semTypeEn,c.chain,chainName(c.chain),c.partners].join(' ').toLowerCase().includes(query));
     rows.sort((a,b)=>{
       const x=a[sort],y=b[sort];
@@ -185,17 +228,26 @@
         if(i===0){
           const sub=en?c.name:c.nameEn;
           td.innerHTML=InvestingMapCrossSector.nameCellHtml(c,safe(v),sub&&sub!==v?'<div class="company-name-sub">'+safe(sub)+'</div>':'',lang);
-        }else if(i===20&&c.tags?.length){
+        }else if(i===20&&c.tags){
           const list=document.createElement('div');list.className='partners-list';
           for(const tag of c.tags.slice(0,6)){
             const pill=document.createElement('span');pill.className='partner-tag '+tag.region;
             pill.textContent=en?tag.nameEn||tag.name:tag.name;
             const label=en?tag.labelEn||tag.label:tag.label||tag.labelEn;
-            if(label)pill.append(' '+label);
-            if(Number.isFinite(tag.weight))pill.append(' · ~'+Math.round(tag.weight*100)+'%');
+            if(label||Number.isFinite(tag.weight)){
+              const hint=document.createElement('span');
+              hint.className='partner-edge-hint';
+              hint.textContent=(label||'')+(Number.isFinite(tag.weight)?' · ~'+Math.round(tag.weight*100)+'%':'');
+              pill.append(hint);
+            }
             list.append(pill);
           }
-          if(c.tags.length>6)list.append('+'+(c.tags.length-6));
+          if(c.tags.length>6){
+            const more=document.createElement('span');
+            more.className='partner-tag';
+            more.textContent='+'+(c.tags.length-6);
+            list.append(more);
+          }
           td.replaceChildren(list);
         }else if(i===19)td.className='products-cell';
         else if(i===18)td.style.cssText='font-size:12px;color:var(--text-muted)';
@@ -226,6 +278,7 @@
   function show(key){
     if(!$('tab-'+key))key='heatmap';
     tab=key;
+    renderBioTags();
     for(const b of buttons)b.classList.toggle('active',b.id==='tab-btn-'+key);
     document.querySelectorAll('.tab-content').forEach(e=>e.classList.toggle('active',e.id==='tab-'+key));
     document.body.classList.toggle('im-tab-table',key==='table');
