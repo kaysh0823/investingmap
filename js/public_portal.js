@@ -34,9 +34,56 @@
     if(!Number.isFinite(v))return;
     cell.style.background='rgba('+(v>=0?'210,65,77':'37,118,218')+','+Math.min(.86,.12+Math.sqrt(Math.abs(v))*.14)+')';
   }
+  let mapDays=1, pinned=null;
+  // Bisect the longer side near half the total cap. Returns never affect geometry.
+  function splitMap(rows,x,y,w,h,place){
+    if(rows.length===1){place(rows[0],x,y,w,h);return;}
+    const total=rows.reduce((sum,r)=>sum+r.cap,0);
+    let cut=1,part=rows[0].cap;
+    while(cut<rows.length-1 && part+rows[cut].cap/2<total/2) part+=rows[cut++].cap;
+    const vertical=w>=h, size=(vertical?w:h)*part/total;
+    splitMap(rows.slice(0,cut),x,y,vertical?size:w,vertical?h:size,place);
+    splitMap(rows.slice(cut),vertical?x+size:x,vertical?y:y+size,vertical?w-size:w,vertical?h:h-size,place);
+  }
+  function sectorMap(){
+    const root=$('sector-map'),info=$('map-info');
+    root.replaceChildren();
+    const rows=mode().rows.filter(r=>r.cap>0).sort((a,b)=>b.cap-a.cap);
+    if(!rows.length){info.textContent='섹터 시가총액 갱신 대기 중';return;}
+    const hint='섹터를 선택하면 시가총액과 수익률을 확인할 수 있습니다.';
+    let details=hint;
+    const idx=periods.indexOf(mapDays);
+    const peak=Math.max(1,...rows.map(r=>Math.abs(r.returns[idx]||0)));
+    splitMap(rows,0,0,root.clientWidth,root.clientHeight,(r,x,y,w,h)=>{
+      const tile=document.createElement('button'),name=document.createElement('b'),pct=document.createElement('strong');
+      const v=r.returns[idx],alpha=.2+.7*Math.sqrt(Math.abs(v||0)/peak);
+      const color=!v?'#353f4c':'rgba('+(v>0?'210,65,77':'37,118,218')+','+alpha+')';
+      const cap=(r.cap/1e12).toLocaleString('ko-KR',{maximumFractionDigits:2});
+      const label=r.name+' · 시총 '+cap+'조원 · '+mapDays+'일 '+fmt(v)+' · '+r.count+'종목';
+      const font=Math.max(9,Math.min(25,Math.sqrt(w*h)/8,h/3,w/4));
+      Object.assign(tile.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',background:color,fontSize:font+'px'});
+      name.textContent=r.name;
+      pct.textContent=fmt(v);
+      tile.append(name);
+      if(h>font*2.6 && w>font*3.5)tile.append(pct);
+      tile.title=label;
+      tile.setAttribute('aria-label',label);
+      tile.setAttribute('aria-pressed',String(pinned===r.id));
+      if(pinned===r.id)details=label;
+      tile.onpointerenter=tile.onfocus=()=>{info.textContent=label;};
+      tile.onpointerleave=tile.onblur=()=>{info.textContent=details;};
+      tile.onclick=()=>{
+        pinned=pinned===r.id?null:r.id;
+        for(const b of root.children)b.setAttribute('aria-pressed',String(b===tile && pinned!==null));
+        info.textContent=details=pinned===null?hint:label;
+      };
+      root.append(tile);
+    });
+    info.textContent=details;
+  }
   function choose(id){
     selected.add(id);legendPage=0;
-    view=1;render();
+    view=2;render();
   }
   function pulse(){
     const [rows,cols]=page('pulse',mode().rows.length,periods.length);
@@ -255,10 +302,10 @@
   function render(){
     const panels=[...$('panels').children];
     panels.forEach((panel,i)=>{panel.hidden=i!==view;});
-    $('weights').hidden=view>2||!data;
-    controls('views',[[0,'퍼포먼스'],[1,'수익률 추이'],[2,'수익률 순위'],[3,'산점도'],[4,'산업 지도']],view,i=>{view=i;render();});
-    [...$('views').children].forEach((b,i)=>{b.disabled=!data&&i!==4;});
-    [pulse,trend,ranks,scatter,directory][view]();
+    $('weights').hidden=view>3||!data;
+    controls('views',[[0,'히트맵'],[1,'퍼포먼스'],[2,'수익률 추이'],[3,'수익률 순위'],[4,'산점도'],[5,'산업 지도']],view,i=>{view=i;render();});
+    [...$('views').children].forEach((b,i)=>{b.disabled=!data&&i!==5;});
+    [sectorMap,pulse,trend,ranks,scatter,directory][view]();
   }
 
   async function start(){
@@ -277,13 +324,14 @@
     $('weights').hidden=$('panels').hidden=false;
     $('find').oninput=scatter;
     controls('weights',[['cap','시총가중'],['equal','동일가중']],weight,v=>{weight=v;legendPage=0;render();});
+    controls('map-period',periods.map(n=>[n,n+'일']),mapDays,n=>{mapDays=n;sectorMap();});
     controls('period',periods.slice(1).map(v=>[v,v+'일']),period,v=>{period=v;legendPage=0;trend();});
     controls('rank-period',[['daily','일간'],['weekly','주간'],['monthly','월간']],ranking,v=>{ranking=v;ranks();});
     controls('highlight',[['all','전체'],['turnover','거래대금 Top 20'],['gain','상승률 Top 20'],['rs','RS Top 20']],highlight,v=>{highlight=v;scatter();});
     render();
   }
   start().catch(()=>{
-    data=null;view=4;$('panels').hidden=false;render();
+    data=null;view=5;$('panels').hidden=false;render();
     $('asof').textContent='공개 데이터 갱신 대기 중';
   });
 })();

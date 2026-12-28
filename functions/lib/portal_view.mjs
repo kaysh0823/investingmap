@@ -69,8 +69,18 @@ form{width:100%}
 #portal{margin:0;gap:8px;padding:8px 0}
 #portal .bar{margin:0;gap:6px}
 #portal section{margin:0;padding:12px;gap:7px}
-#portal #views{display:grid;grid-template-columns:repeat(5,1fr)}
+#portal #views{display:grid;grid-template-columns:repeat(6,1fr)}
 #portal #views button{font-weight:650}
+#sector-map{position:relative;flex:1;min-height:270px;background:#0d1117;border-radius:8px;overflow:hidden}
+#portal #sector-map button{position:absolute;display:flex;align-items:center;justify-content:center;flex-direction:column;
+  padding:0;border:1px solid #0d1117;border-radius:4px;overflow:hidden;color:#fff;line-height:1.25;font-variant-numeric:tabular-nums}
+#portal #sector-map button:is(:hover,:focus-visible,[aria-pressed=true]){outline:2px solid #fff;outline-offset:-3px;z-index:1}
+#sector-map b,#sector-map strong{display:block;max-width:96%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+#sector-map strong{font-weight:500;font-size:.92em}
+#portal #map-info{font-size:13px;color:#dce9f8;min-height:1.5em}
+#portal .map-key{font-size:12px;color:#a1afc1}
+.map-key i{display:inline-block;width:56px;height:8px;border-radius:3px;background:linear-gradient(90deg,#2376da,#374150,#d2414d)}
+
 #portal .sheet,#links{flex:1;min-height:0}
 #portal table{border-spacing:2px;font-size:13px;table-layout:fixed}
 #portal table td,#portal table th{padding:0 4px;height:26px;text-align:center}
@@ -93,7 +103,7 @@ form{width:100%}
 @media(max-width:680px),(max-height:530px){
 header{padding:5px 0}header a{font-size:17px}header small,#pulse-help{display:none}
 #portal{gap:5px;padding:5px 0}#portal section{padding:7px;gap:4px}
-#portal #views{gap:3px}#portal #views button{padding:7px 0}
+#portal #views{gap:3px;grid-template-columns:repeat(3,1fr)}#portal #views button{padding:7px 0}
 #portal button,#portal select,#portal input,#portal .bar p,#portal small,#portal .legend,#portal output{font-size:12px}
 #portal button,#portal select,#portal input{padding:4px 6px}
 #portal h2{font-size:15px}#portal .controls{gap:3px}#portal footer{font-size:10px}
@@ -121,6 +131,11 @@ export const portalView = `
 <div id="weights" class="controls" hidden></div></div>
 <div class="controls" id="views" aria-label="허브 메뉴"></div>
 <div id="panels" hidden>
+<section aria-label="섹터 수익률 히트맵">
+<div class="bar"><h2>섹터 수익률 히트맵</h2><div class="controls" id="map-period" role="group" aria-label="히트맵 기간"></div></div>
+<div class="bar"><small>면적 · 섹터 시총 합계　색상 · 기간 수익률</small><div class="map-key">하락 <i></i> 상승</div></div>
+<div id="sector-map"></div><output id="map-info" aria-live="polite"></output>
+</section>
 <section><div class="bar"><h2>섹터 퍼포먼스</h2><small>기간별 정렬 · 섹터 선택 시 추이 보기</small></div>
 <div class="sheet" id="pulse"></div><div class="pager" id="pulse-page"></div></section>
 <section id="history"><div class="bar"><h2>섹터 수익률 추이</h2>

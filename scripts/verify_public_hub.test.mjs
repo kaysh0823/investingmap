@@ -98,3 +98,31 @@ test('retain KONEX in the same all-market comparison as stored KRX history',()=>
   assert.equal(market.size,2);
   assert.equal(market.get('0061P0').cap,10000);
 });
+test('public heatmap opens first and preserves market-cap area across periods',async()=>{
+  const {parseHTML}=await import('linkedom');
+  const {runInNewContext}=await import('node:vm');
+  const {publicHub}=await import('../functions/lib/public_hub.mjs');
+  const {document}=parseHTML(publicHub('/'));
+  const element=id=>document.getElementById(id);
+  const map=element('sector-map');
+  Object.defineProperties(map,{clientWidth:{value:980},clientHeight:{value:480}});
+  const data=fixture();
+  const script=readFileSync('js/public_portal.js','utf8');
+  runInNewContext(script,{document,window:{addEventListener(){}},fetch:async()=>({ok:true,json:async()=>data})});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(element('views').firstElementChild.textContent,'히트맵');
+  assert.equal(map.children.length,29);
+  const geometry=()=>Array.from(map.children,b=>[b.style.left,b.style.top,b.style.width,b.style.height].map(parseFloat));
+  const initial=geometry();
+  const caps=data.modes.cap.rows.map(r=>r.cap).sort((a,b)=>b-a);
+  const total=caps.reduce((a,b)=>a+b,0);
+  initial.forEach(([, ,w,h],i)=>assert.ok(Math.abs(w*h/(980*480)-caps[i]/total)<1e-9));
+  map.firstElementChild.onclick();
+  for(const [i,n] of [1,5,20,50,120,200].entries()){
+    element('map-period').children[i].onclick();
+    assert.ok(element('map-info').textContent.includes(n+'일 '));
+    assert.deepEqual(geometry(),initial);
+  }
+  element('weights').lastElementChild.onclick();
+  assert.deepEqual(geometry(),initial);
+});
