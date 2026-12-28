@@ -42,8 +42,8 @@ function redirect(location, token) {
   return new Response(null,{status:303,headers:out});
 }
 
-function hub(next, error=false, detail=false) {
-  return new Response(publicHub(next,error,detail),{status:error?401:200,headers:{
+function hub(next, error=false) {
+  return new Response(publicHub(next,error),{status:error?401:200,headers:{
     ...headers,'Content-Type':'text/html; charset=utf-8',
     'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   }});
@@ -79,7 +79,7 @@ export async function onRequest({request,env,next}) {
     if(!css.ok||!css.headers.get('content-type')?.includes('text/css'))return reject(404);
     return new Response(css.body,{headers:{...headers,'Content-Type':'text/css; charset=utf-8'}});
   }
-  if (read && (path==='/js/public_portal.js'||publicScripts.includes(path))) {
+  if (read && (publicScripts.includes(path))) {
     const script=await env.ASSETS.fetch(new Request(url.origin+path,{method:request.method}));
     if (!script.ok||!script.headers.get('content-type')?.includes('javascript')) return reject(404);
     return new Response(script.body,{headers:{...headers,'Content-Type':'text/javascript; charset=utf-8'}});
@@ -98,9 +98,14 @@ export async function onRequest({request,env,next}) {
     return redirect(target,expiry+'.'+await signature(env.SITE_PASSWORD,url.host,expiry));
   }
   if (!automation && !await signedIn(request,env.SITE_PASSWORD,url.host)) {
-    if (read && ['/','/index','/index.html'].includes(path)) return hub('/');
-    if (read && destination(path)!=='/') return hub(destination(path),false,true);
-    return reject(401);
+    const home=['/','/index','/index.html'].includes(path);
+    if(!read||(!home&&destination(path)==='/'))return reject(401);
+    const name=home?'home':path.split('/korea_')[1].replace(/_map(?:\.html)?$/,'');
+    const asset=await env.ASSETS.fetch(new Request(url.origin+'/public/layout/'+name+'.txt',{method:request.method}));
+    if(!asset.ok||!asset.headers.get('content-type')?.includes('text/plain'))return reject(503);
+    return new Response(asset.body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8',
+      'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
+
   }
   if(path==='/kis-report')return report(request,env.PRIVATE_DB,automation,headers);
   const clean = new Request(request);

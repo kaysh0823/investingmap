@@ -69,10 +69,8 @@ test('only the exact public snapshot is served without credentials, never a priv
   for(const name of [...files,'/public/market.json/','/api/hub_sectors','/js/hub_dashboard.js']){
     assert.equal((await visit(name)).status,401);
   }
-  const html=await (await visit('/')).text();
-  for(const id of ['pulse','trend','rank','scatter']) assert.ok(html.includes('id="'+id+'"'));
-  const script=readFileSync('js/public_portal.js','utf8');
-  assert.doesNotMatch(script,/\/api\/|\/data\/|innerHTML|localStorage/);
+  env.ASSETS={fetch:async()=>new Response('missing',{status:404})};
+  assert.equal((await visit('/')).status,503);
 });
 
 test('public readback and authenticated archive stay separate after chunked publishing',async()=>{
@@ -110,101 +108,30 @@ test('retain KONEX in the same all-market comparison as stored KRX history',()=>
   assert.equal(market.size,2);
   assert.equal(market.get('0061P0').cap,10000);
 });
-test('public heatmap opens first and preserves market-cap area across periods',async()=>{
+test('public layouts reuse the signed-in menu and remove private quotes before serving',async()=>{
+  const {layout}=await import('./lib/public_layout.mjs');
   const {parseHTML}=await import('linkedom');
-  const {runInNewContext}=await import('node:vm');
-  const {publicHub}=await import('../functions/lib/public_hub.mjs');
-  const {document}=parseHTML(publicHub('/'));
-  const element=id=>document.getElementById(id);
-  const map=element('sector-map');
-  Object.defineProperties(map,{clientWidth:{value:980},clientHeight:{value:480}});
-  const data=fixture();
-  const script=readFileSync('js/public_portal.js','utf8');
-  runInNewContext(script,{document,URLSearchParams,matchMedia:()=>({matches:false}),window:{addEventListener(){}},fetch:async()=>({ok:true,json:async()=>data})});
-  await new Promise(resolve=>setImmediate(resolve));
-  assert.equal(element('views').firstElementChild.textContent,'히트맵');
-  assert.equal(map.children.length,29);
-  assert.equal(element('industry-choice').querySelectorAll('option').length,29);
-  assert.equal(element('shortcuts').children.length,8);
-  const geometry=()=>Array.from(map.children,b=>[b.style.left,b.style.top,b.style.width,b.style.height].map(parseFloat));
-  const initial=geometry();
-  const caps=data.modes.cap.rows.map(r=>r.cap).sort((a,b)=>b-a);
-  const total=caps.reduce((a,b)=>a+b,0);
-  initial.forEach(([, ,w,h],i)=>assert.ok(Math.abs(w*h/(980*480)-caps[i]/total)<1e-9));
-  map.firstElementChild.onclick();
-  for(const [i,n] of [1,5,20,50,120,200].entries()){
-    element('map-period').children[i].onclick();
-    assert.ok(element('map-info').textContent.includes(n+'일 '));
-    assert.deepEqual(geometry(),initial);
+  const home=layout(readFileSync('index.html','utf8')).html;
+  for(const id of ['hub-sector-pulse','hub-sector-trend','hub-sector-rankings','hub-range-scatter'])
+    assert.ok(home.includes('id="'+id+'"'));
+  assert.doesNotMatch(home,/industry-picker|shortcuts|live_quotes|onload=/);
+  for(const [id,{meta}] of Object.entries(hub.sectors)){
+    const raw=readFileSync(meta.map,'utf8');
+    const slug=meta.map.split('/korea_')[1].replace('_map.html','');
+    const {html}=layout(raw,id,slug);
+    const env={ASSETS:{fetch:async req=>{
+      assert.equal(new URL(req.url).pathname,'/public/layout/'+slug+'.txt');
+      return new Response(html);
+    }}};
+    const r=await onRequest({env,request:new Request('https://example.org/'+meta.map+'?tab=momentum')});
+    assert.equal(r.status,200);
+    const {document}=parseHTML(await r.text());
+    assert.equal(document.body.dataset.sector,id);
+    const tabs=d=>[...d.querySelectorAll('.tab-btn')].map(b=>[b.id,b.textContent]);
+    assert.deepEqual(tabs(document),tabs(parseHTML(raw).document));
+    assert.equal(document.querySelectorAll('#table-body tr,script:not([src]),[onclick]').length,0);
+    assert.doesNotMatch(html,/koreanCompanies|live_quotes|hub_return_refs|api\/quotes/);
   }
-  element('weights').lastElementChild.onclick();
-  assert.deepEqual(geometry(),initial);
-  element('map-period').children[2].onclick();
-  const tile=map.firstElementChild;
-  Object.defineProperty(element('legend'),'clientHeight',{value:700});
-  element('trend').getContext=()=>new Proxy({},{get:()=>()=>{}});
-  element('views').children[2].onclick();
-  const values=element('legend').querySelectorAll('button b');
-  assert.equal(values.length,29);
-  for(const value of values){
-    assert.equal(value.textContent,tile.querySelector('strong').textContent);
-    assert.equal(value.style.background,tile.style.background);
-    assert.equal(value.style.color,tile.style.color);
-  }
-});
-
-test('public heatmap, performance and ranking cells use the signed-in return palette and contrast curve',async()=>{
-  const {runInNewContext}=await import('node:vm');
-  const source=readFileSync('js/public_portal.js','utf8');
-  const chart=readFileSync('js/map_heatmap.js','utf8');
-  const {mapColor:color,heat}=runInNewContext(source.slice(source.indexOf('  function heat('),source.indexOf('  let mapDays'))+';({mapColor,heat})');
-  const missing={style:{}};
-  heat(missing,null);
-  assert.deepEqual(missing.style,{});
-  const palette=JSON.parse(chart.match(/var CHG_RANGE = (\[.*\])/)[1].replaceAll("'",'"'));
-  const exponent=Number(chart.match(/var CONTRAST_EXP = ([\d.]+)/)[1]);
-  const clip=Number(chart.match(/clip: (\d+)/)[1]);
-  for(const v of [-50,-15,-9,-1,0,0.1,2,5,14,15,100]){
-    const x=3+3*Math.sign(v)*Math.min(1,Math.abs(v)/clip)**exponent;
-    const a=Math.floor(x),b=Math.ceil(x);
-    const channels=[1,3,5].map(i=>Math.round(
-      parseInt(palette[a].slice(i,i+2),16)*(1-x+a)+parseInt(palette[b].slice(i,i+2),16)*(x-a)));
-    const cell={style:{}};
-    heat(cell,v);
-    assert.deepEqual(cell.style,{...color(v)});
-    assert.equal(color(v).background,'rgb('+channels.join(', ')+')');
-  }
-});
-test('all public industry routes select their own membership and keep private maps behind login',async()=>{
-  const {parseHTML}=await import('linkedom');
-  const {runInNewContext}=await import('node:vm');
-  const visit=path=>onRequest({request:new Request('https://example.org'+path),env:{}});
-  const root=parseHTML(await (await visit('/')).text()).document;
-  const data=fixture(),seen=new Set();
-  const script=readFileSync('js/public_portal.js','utf8');
-  for(const link of root.querySelectorAll('#maps a')){
-    const path=link.getAttribute('href');
-    const response=await visit(path);
-    assert.equal(response.status,200);
-    const {document}=parseHTML(await response.text());
-    const id=document.body.dataset.sector;
-    seen.add(id);
-    assert.ok(hub.sectors[id],path);
-    assert.equal(document.querySelector('[name=next]').getAttribute('value'),path+'?tab=heatmap');
-    const map=document.getElementById('sector-map');
-    Object.defineProperties(map,{clientWidth:{value:980},clientHeight:{value:480}});
-    runInNewContext(script,{document,URLSearchParams,window:{addEventListener(){}},fetch:async url=>{
-      assert.equal(url,portalPath);
-      return {ok:true,json:async()=>({...data})};
-    }});
-    await new Promise(resolve=>setImmediate(resolve));
-    assert.equal(map.children.length,data.membership[id].length,path);
-    assert.ok(document.getElementById('weights').hidden);
-    assert.match(map.firstElementChild.title,/종가 374원/);
-  }
-  assert.equal(seen.size,29);
-  assert.equal((await visit('/auto/korea_auto_map.inline.js')).status,401);
-  assert.equal((await visit('/api/quotes')).status,401);
 });
 
 test('only reviewed chart assets and projected network routes are public',async()=>{

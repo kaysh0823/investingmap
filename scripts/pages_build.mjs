@@ -1,3 +1,4 @@
+import {buildLayouts} from './lib/public_layout.mjs';
 /**
  * Cloudflare Pages build: copy static site assets into dist/
  * (Dashboard build output directory is often set to "dist".)
@@ -113,6 +114,7 @@ for (const dir of rootDirs.filter((name) => !ALWAYS_DIRS.includes(name))) {
   }
 }
 
+buildLayouts(repo,out);
 console.log('OK pages build -> dist/');
 console.log('  files:', rootFiles.join(', '));
 console.log('  dirs:', rootDirs.join(', '));

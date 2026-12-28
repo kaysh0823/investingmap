@@ -45,13 +45,16 @@ const post=(password,next,source=origin)=>({
 });
 test('public hub contains the original menu and only the public chart script',async()=>{
   const {readFileSync}=await import('node:fs');
-  const html=await (await visit('/')).text();
+  const {layout}=await import('./lib/public_layout.mjs');
+  const shell=layout(readFileSync('index.html','utf8')).html;
+  const html=await (await visit('/',{},{ASSETS:{fetch:async()=>new Response(shell)}})).text();
   const links=[...readFileSync('index.html','utf8').matchAll(/class="hub-card"[^>]+href="([^?]+)/g)];
   assert.ok(links.length>=29);
-  for(const [,path] of links) assert.ok(html.includes('href="/'+path.replace('.html','')+'"'),path);
-  assert.deepEqual(html.match(/<script[^>]*>/g),['<script defer src="/js/public_portal.js">']);
+  for(const [,path] of links) assert.ok(html.includes('href="'+path),path);
+  assert.deepEqual(html.match(/<script[^>]*>/g),['<script defer src="/js/d3.v7.min.js">','<script defer src="/public/layout/home.js">']);
   assert.doesNotMatch(html,/(?:src|href)="\/(?:data|api)\/|name="username"/i);
-  assert.match(html,/type="password"/);
+  assert.match(html,/data-login/);
+  assert.match(await (await visit('/login')).text(),/type="password"/);
 });
 test('private paths fail closed, automation still works',async()=>{
   for(const path of ['/data/hub_return_refs.json','/api/quotes','/js/app.js','/auto/korea_auto_map.inline.js']){
