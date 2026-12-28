@@ -5,7 +5,42 @@
   const fmt = n => Number.isFinite(n) ? (n>0?'+':'')+n.toFixed(2)+'%' : '—';
   const periods=[1,5,20,50,120,200];
   let data,weight='cap',period=20,ranking='daily',sort=0,order=-1,highlight='all';
-  const mode=()=>data.modes[weight];
+  const sector=document.body.dataset.sector;
+  let industry;
+  const mode=()=>industry||data.modes[weight];
+
+  function stockView(){
+    const codes=data.membership[sector];
+    const metrics=new Map(data.points.map(p=>[p.code,p]));
+    const rows=codes.filter(id=>data.stocks[id]).map(id=>{
+      const {name,cap,closes}=data.stocks[id];
+      const returns=periods.map(n=>closes.at(-1-n)>0?(closes.at(-1)/closes.at(-1-n)-1)*100:null);
+      const p=metrics.get(id);
+      return {id,name,cap,closes,returns,values:[...returns,closes.at(-1),cap,p?.rs,p?.range,p?.turnover]};
+    });
+    if(!rows.length)throw Error('No public closes');
+    data.points=data.points.filter(p=>codes.includes(p.code));
+    data.universe=codes.length;
+    const result={rows};
+    // Use exactly the same period ends as the hub, including the current partial week/month.
+    for(const key of ['daily','weekly','monthly']){
+      result[key]=data.modes.cap[key].map(({date})=>{
+        const end=data.sessions.indexOf(date);
+        let start=end-1;
+        if(key==='monthly')while(start>=0&&data.sessions[start].slice(0,7)===date.slice(0,7))start--;
+        if(key==='weekly'){
+          const monday=new Date(date+'T00:00:00Z');
+          monday.setUTCDate(monday.getUTCDate()-(monday.getUTCDay()+6)%7);
+          while(start>=0&&data.sessions[start]>=monday.toISOString().slice(0,10))start--;
+        }
+        const returns=rows.filter(r=>r.closes[start]>0&&r.closes[end]>0)
+          .map(({id,closes})=>({id,value:(closes[end]/closes[start]-1)*100}))
+          .sort((a,b)=>b.value-a.value||a.id.localeCompare(b.id));
+        return {date,returns};
+      });
+    }
+    return result;
+  }
 
   function controls(id,options,selected,change){
     const root=$(id);
@@ -63,14 +98,14 @@
     root.replaceChildren();
     const rows=mode().rows.filter(r=>r.cap>0).sort((a,b)=>b.cap-a.cap);
     if(!rows.length){info.textContent='섹터 시가총액 갱신 대기 중';return;}
-    const hint='섹터를 선택하면 시가총액과 수익률을 확인할 수 있습니다.';
+    const hint=industry?'종목을 선택하면 종가와 수익률을 확인할 수 있습니다.':'섹터를 선택하면 시가총액과 수익률을 확인할 수 있습니다.';
     let details=hint;
     const idx=periods.indexOf(mapDays);
     splitMap(rows,0,0,root.clientWidth,root.clientHeight,(r,x,y,w,h)=>{
       const tile=document.createElement('button'),name=document.createElement('b'),pct=document.createElement('strong');
       const v=r.returns[idx];
       const cap=(r.cap/1e12).toLocaleString('ko-KR',{maximumFractionDigits:2});
-      const label=r.name+' · 시총 '+cap+'조원 · '+mapDays+'일 '+fmt(v)+' · '+r.count+'종목';
+      const label=industry?r.name+' ('+r.id+') · 종가 '+r.closes.at(-1).toLocaleString('ko-KR')+'원 · 시총 '+cap+'조원 · '+mapDays+'일 '+fmt(v):r.name+' · 시총 '+cap+'조원 · '+mapDays+'일 '+fmt(v)+' · '+r.count+'종목';
       const font=Math.max(9,Math.min(25,Math.sqrt(w*h)/8,h/3,w/4));
       Object.assign(tile.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',...mapColor(v),fontSize:font+'px'});
       name.textContent=r.name;
@@ -97,20 +132,33 @@
     view=2;render();
   }
   function pulse(){
-    const [rows,cols]=page('pulse',mode().rows.length,periods.length);
-    const body=table('pulse',['섹터',...periods.map((n,i)=>n+'일'+(sort===i?(order<0?' ↓':' ↑'):'')).slice(...cols)]);
+    const query=industry?$('stock-search').value.trim().toLowerCase():'';
+    const stocks=mode().rows.filter(s=>!query||(s.name+' '+s.id).toLowerCase().includes(query));
+    const labels=periods.map(n=>n+'일');
+    if(industry)labels.push('종가(원)','시총','RS','5일 변동폭','5일 거래대금');
+    const [rows,cols]=page('pulse',stocks.length,labels.length);
+    const body=table('pulse',[industry?'종목':'섹터',...labels.map((n,i)=>n+(sort===i?(order<0?' ↓':' ↑'):'')).slice(...cols)]);
     const head=body.parentElement.tHead.rows[0];
-    periods.slice(...cols).forEach((_,i)=>{
+    labels.slice(...cols).forEach((_,i)=>{
       const cell=head.cells[i+1],button=document.createElement('button');
       button.className='sort';button.textContent=cell.textContent;
       button.onclick=()=>{const key=i+cols[0];order=sort===key?-order:-1;sort=key;pages.pulse[0]=0;pulse();};
       cell.replaceChildren(button);
     });
-    for(const s of [...mode().rows].sort((a,b)=>order*(a.returns[sort]-b.returns[sort])).slice(...rows)){
+    const value=s=>(s.values||s.returns)[sort];
+    stocks.sort((a,b)=>Number(value(a)==null)-Number(value(b)==null)||order*(value(a)-value(b)));
+    if(!stocks.length)body.insertRow().insertCell().textContent='검색 결과 없음';
+    for(const s of stocks.slice(...rows)){
       const row=body.insertRow(),b=document.createElement('button');
-      b.className='sort';b.textContent=s.name;b.onclick=()=>choose(s.id);
+      b.className='sort';b.textContent=s.name;b.title=s.id;b.onclick=()=>choose(s.id);
       row.insertCell().append(b);
-      s.returns.slice(...cols).forEach(v=>{const cell=row.insertCell();cell.textContent=fmt(v);heat(cell,v);});
+      (s.values||s.returns).slice(...cols).forEach((v,i)=>{
+        const cell=row.insertCell(),key=labels[cols[0]+i];
+        if(!Number.isFinite(v)){cell.textContent='—';return;}
+        if(key==='시총'||key==='5일 거래대금')cell.textContent=cap(v);
+        else if(key==='종가(원)'||key==='RS')cell.textContent=v.toLocaleString('ko-KR');
+        else {cell.textContent=fmt(v);if(key!=='5일 변동폭')heat(cell,v);}
+      });
     }
   }
   function ranks(){
@@ -150,7 +198,7 @@
   const selected=new Set();
   let legendPage=0;
   function trend(){
-    const sectors=mode().rows.map((s,i)=>({...s,line:s.lines[period].map(v=>Math.round((v-100)*100)/100),
+    const sectors=mode().rows.map((s,i)=>({...s,line:industry?s.closes.slice(-period-1).map((v,_,a)=>a[0]>0&&v>0?(v/a[0]-1)*100:null):s.lines[period].map(v=>Math.round((v-100)*100)/100),
       color:'hsl('+((205+i*137.5)%360)+' 85% 70%)'}));
     const indices=Object.values(data.indices).map((values,i)=>{
       const a=values.slice(-period-1);
@@ -214,7 +262,7 @@
         ctx.lineWidth=strong?2.8:s.index?1.7:1.2;
         ctx.globalAlpha=strong||s.index?1:selected.size ? .23 : .6;
         if(s.index)ctx.setLineDash([5,4]);
-        ctx.beginPath();s.line.forEach((v,j)=>ctx.lineTo(x(j/period),y(v)));ctx.stroke();
+        ctx.beginPath();s.line.forEach((v,j)=>Number.isFinite(v)&&ctx.lineTo(x(j/period),y(v)));ctx.stroke();
         if((strong||s.index)&&Number.isFinite(s.line[at])){
           ctx.beginPath();ctx.arc(x(at/period),y(s.line[at]),3,0,Math.PI*2);ctx.fill();
         }
@@ -229,6 +277,7 @@
       let best=12,hover;
       for(const s of sectors){
         const v=s.line[i],w=s.line[i+1]??v;
+        if(!Number.isFinite(v))continue;
         const distance=Math.abs(y(v+(w-v)*(t-i))-e.offsetY);
         if(distance<best){hover=s;best=distance;}
       }
@@ -243,9 +292,13 @@
   function cap(v){return v>=1e12?(v/1e12).toFixed(1)+'조':Math.round(v/1e8)+'억';}
   function scatter(){
     const all=data.points,query=$('find').value.trim().toLowerCase();
+    if(!all.length){
+      $('point-info').textContent='5거래일 변동폭을 계산할 수 있는 종목이 없습니다.';
+      return;
+    }
     const max=Math.max(1,...all.map(p=>p.range));
     const logs=all.map(p=>Math.log10(p.cap));
-    const {canvas,ctx,x,y}=plot('scatter',Math.floor(Math.min(...logs)),Math.ceil(Math.max(...logs)),
+    const {canvas,ctx,x,y}=plot('scatter',Math.floor(Math.min(...logs)),Math.max(Math.floor(Math.min(...logs))+1,Math.ceil(Math.max(...logs))),
       t=>(t*max).toFixed(1)+'%',v=>cap(10**v));
     const top=new Set(highlight==='all'?all:all.filter(p=>Number.isFinite(p[highlight]))
       .sort((a,b)=>b[highlight]-a[highlight]).slice(0,20));
@@ -313,8 +366,8 @@
   function render(){
     const panels=[...$('panels').children];
     panels.forEach((panel,i)=>{panel.hidden=i!==view;});
-    $('weights').hidden=view>3||!data;
-    controls('views',[[0,'히트맵'],[1,'퍼포먼스'],[2,'수익률 추이'],[3,'수익률 순위'],[4,'산점도'],[5,'산업 지도']],view,i=>{view=i;render();});
+    $('weights').hidden=!!industry||view>3||!data;
+    controls('views',[[0,'히트맵'],[1,industry?'기업 목록':'퍼포먼스'],[2,'수익률 추이'],[3,'수익률 순위'],[4,'산점도'],[5,'산업 지도']],view,i=>{view=i;render();});
     [...$('views').children].forEach((b,i)=>{b.disabled=!data&&i!==5;});
     [sectorMap,pulse,trend,ranks,scatter,directory][view]();
   }
@@ -327,10 +380,18 @@
     if(!res.ok)throw Error();
     data=await res.json();
     if(data.source!=='data.go.kr/15094808+15094807') throw Error();
+    if(sector){
+      industry=stockView();
+      const search=document.createElement('input');
+      search.id='stock-search';search.type='search';search.placeholder='종목명 또는 코드';
+      search.setAttribute('aria-label','기업 목록 검색');
+      $('pulse').previousElementSibling.querySelector('small').replaceWith(search);
+      search.oninput=()=>{pages.pulse=[0,0];pulse();};
+    }
     $('asof').textContent=data.date+' 종가 · 공공데이터';
     $('asof').title='공공데이터포털의 최신 종가입니다. 통상 다음 영업일 13시 이후 공개됩니다.';
     const omitted=data.universe-data.points.length;
-    $('coverage').textContent='허브 '+data.universe+'종목 중 '+data.points.length+'종목 표시'+
+    $('coverage').textContent=(industry?'산업 지도 ':'허브 ')+data.universe+'종목 중 '+data.points.length+'종목 표시'+
       (omitted?' · 고가·저가 등 계산에 필요한 거래 기록이 부족한 '+omitted+'종목 제외':'');
     $('weights').hidden=$('panels').hidden=false;
     $('find').oninput=scatter;
@@ -342,7 +403,7 @@
     render();
   }
   start().catch(()=>{
-    data=null;view=5;$('panels').hidden=false;render();
+    industry=null;data=null;view=5;$('panels').hidden=false;render();
     $('asof').textContent='공개 데이터 갱신 대기 중';
   });
 })();

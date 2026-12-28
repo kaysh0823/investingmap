@@ -41,8 +41,8 @@ function redirect(location, token) {
   return new Response(null,{status:303,headers:out});
 }
 
-function hub(next, error=false) {
-  return new Response(publicHub(next,error),{status:error?401:200,headers:{
+function hub(next, error=false, detail=false) {
+  return new Response(publicHub(next,error,detail),{status:error?401:200,headers:{
     ...headers,'Content-Type':'text/html; charset=utf-8',
     'Content-Security-Policy':"default-src 'none'; script-src 'self'; connect-src 'self'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'",
   }});
@@ -88,8 +88,7 @@ export async function onRequest({request,env,next}) {
   }
   if (!automation && !await signedIn(request,env.SITE_PASSWORD,url.host)) {
     if (read && ['/','/index','/index.html'].includes(path)) return hub('/');
-    if (read && request.headers.get('Sec-Fetch-Mode')==='navigate' && destination(path)!=='/')
-      return redirect('/login?next='+encodeURIComponent(path)+'#login');
+    if (read && destination(path)!=='/') return hub(destination(path),false,true);
     return reject(401);
   }
   const clean = new Request(request);

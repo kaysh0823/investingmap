@@ -50,9 +50,9 @@ async function run(){
   if(live){
     const current=await fetch(host+'/public/market.json',{redirect:'error'});
     if(current.ok){
-      const prev=(await current.json()).date;
+      const {date:prev,stocks}=await current.json();
       check(date>=prev,'Older data');
-      if(date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
+      if(stocks&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
     }
   }
   // Save only the portal close and reference price needed to link past sessions.

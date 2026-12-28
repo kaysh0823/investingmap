@@ -48,13 +48,13 @@ test('public hub contains the original menu and only the public chart script',as
   const html=await (await visit('/')).text();
   const links=[...readFileSync('index.html','utf8').matchAll(/class="hub-card"[^>]+href="([^?]+)/g)];
   assert.ok(links.length>=29);
-  for(const [,path] of links) assert.ok(html.includes('next=/'+path.replace('.html','')+'#login'),path);
+  for(const [,path] of links) assert.ok(html.includes('href="/'+path.replace('.html','')+'"'),path);
   assert.deepEqual(html.match(/<script[^>]*>/g),['<script defer src="/js/public_portal.js">']);
   assert.doesNotMatch(html,/(?:src|href)="\/(?:data|api)\/|name="username"/i);
   assert.match(html,/type="password"/);
 });
 test('private paths fail closed, automation still works',async()=>{
-  for(const path of ['/data/hub_return_refs.json','/api/quotes','/js/app.js','/auto/korea_auto_map']){
+  for(const path of ['/data/hub_return_refs.json','/api/quotes','/js/app.js','/auto/korea_auto_map.inline.js']){
     for(const env of [{},secrets]){
       const r=await visit(path,{headers:{authorization:'Basic '+btoa('owner:foo')}},env);
       assert.equal(r.status,401);

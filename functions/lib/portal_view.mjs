@@ -149,7 +149,7 @@ export const portalView = `
 <section><div class="bar"><h2>시가총액 × 5일 변동폭</h2><input type="search" id="find" placeholder="종목명 또는 코드" aria-label="산점도 종목 검색"></div>
 <div class="controls" id="highlight"></div><canvas class="plot" id="scatter" aria-label="가로축 5일 고저 변동폭, 세로축 시가총액 로그 눈금"></canvas>
 <output id="point-info"></output><small id="coverage"></small><br><small>최근 5거래일 고저 차이 ÷ 기준 종가 · 시가총액은 로그 눈금 · 수급 정보는 로그인 후 제공</small></section>
-<section id="directory"><div class="bar"><h2>산업별 지도</h2><small>로그인 후 상세 지도 열기</small></div><div id="links"></div><div class="pager" id="links-page"></div></section>
+<section id="directory"><div class="bar"><h2>산업별 지도</h2><small>공개 종가 기준 · 실시간 시세와 수급은 로그인 후 제공</small></div><div id="links"></div><div class="pager" id="links-page"></div></section>
 </div>
 <footer>출처 · 금융위원회 <a href="https://www.data.go.kr/data/15094808/openapi.do">주식시세정보</a> 및 <a href="https://www.data.go.kr/data/15094807/openapi.do">지수시세정보</a> (한국거래소 제공) · <a href="https://www.kogl.or.kr/info/licenseType1.do">공공누리 제1유형</a> · 저작권 표시·동일조건 변경허락 · Investing Map 가공</footer>
 </div><script defer src="/js/public_portal.js"></script>`;

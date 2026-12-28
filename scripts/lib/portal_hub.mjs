@@ -46,7 +46,9 @@ export function chartSnapshot(hub,indices,days) {
   const rs=RS_PERIODS.map(({days:n})=>['KOSPI','KOSDAQ'].map(index=>({
     code:'__'+index,ret:periodReturn(indices.at(-1)[index],indices.at(-1-n)[index]),
   })));
-  const points=[];
+  const points=[],stocks={};
+  const membership=Object.fromEntries(Object.entries(hub.sectors).map(([id,s])=>
+    [id,[...new Set(s.companies.map(c=>c.ticker))]]));
   for(const [code,bar] of last) {
     // Chain daily base prices, keeping the latest close as the reference for corporate actions.
     const closes=Array(days.length).fill(null);
@@ -64,6 +66,7 @@ export function chartSnapshot(hub,indices,days) {
     }
     if(!members.has(code)) continue;
     quotes[code]={closes,shares:bar.shares,numerator:bar.close};
+    stocks[code]={name:bar.name,cap:bar.cap,closes:closes.map(v=>v==null?null:round(v))};
     const five=days.slice(-5).map(d=>d.get(code));
     if(!five.every(r=>r?.low>0&&r.high>=r.low&&r.turnover>=0)||ret(5)==null) continue;
     const adjusted=(r,i)=>closes.at(i-5)/r.close;
@@ -77,7 +80,7 @@ export function chartSnapshot(hub,indices,days) {
     p.rs=compositeRs(Object.fromEntries(RS_PERIODS.map(({key},i)=>[key,ranks[i].get(p.code)])));
   }
   const refs={tradingDates:dates,recentDd,quotes};
-  const data={source:'data.go.kr/15094808+15094807',date:iso(recentDd),points,universe:members.size,
+  const data={source:'data.go.kr/15094808+15094807',date:iso(recentDd),points,stocks,membership,sessions:dates.map(iso),universe:members.size,
     dates:dates.slice(-201).map(iso),indices:{},modes:{}};
   for(const index of ['KOSPI','KOSDAQ']) data.indices[index]=indices.slice(-201).map(x=>x[index]);
   for(const weight of ['cap','equal']){
