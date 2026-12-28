@@ -12,8 +12,18 @@ export async function vault(db, req) {
     const state=await first('SELECT version,box,expires,lease_until FROM kis_vault WHERE id=?',id);
     if(!state)return deny();
     if(Number(req.headers.get('content-length'))>8192)return deny();
-    const {op,lease,box,expires,invalid}=await req.json();
+    const {op,lease,box,expires,invalid,rows,batch}=await req.json();
     const now=Math.floor(Date.now()/1000);
+    if(op==='observe'){
+      if(now>Date.parse('2026-12-29T16:30:00+09:00')/1000||!/^\d{6,16}-\d{1,4}-\d{1,7}$/.test(batch)||
+         !Array.isArray(rows)||!rows.length||rows.length>100||
+         !rows.every(a=>Array.isArray(a)&&a.length===4&&Number.isSafeInteger(a[0])&&
+           /^(token|other|[A-Z0-9]{5,16})$/.test(a[1])&&Number.isInteger(a[2])&&
+           /^(ok|error|network|EGW[0-9]{5})$/.test(a[3])))return deny();
+      await db.prepare('INSERT OR IGNORE INTO kis_observe(batch,events) VALUES(?,?)')
+        .bind(batch,JSON.stringify(rows)).run();
+      return reply(true);
+    }
     if(op==='save'){
       if(typeof box!=='string'||!/^[a-zA-Z0-9+/=]{48,6000}$/.test(box)||
          !Number.isSafeInteger(expires)||expires<=now+1800||expires>now+86500||

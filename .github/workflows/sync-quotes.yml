@@ -236,6 +236,7 @@ jobs:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
+          NODE_OPTIONS: '--import=./scripts/kis-observe.mjs'
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
           SYNC_SLOT: ${{ steps.slot.outputs.chain_slot }}
@@ -434,3 +435,11 @@ jobs:
         run: |
           echo "::error::post_close incomplete — HISTORY_PENDING or tip/source guard (exit 3 semantics)"
           exit 3
+
+      - name: Record private KIS request counts
+        if: always()
+        continue-on-error: true
+        env:
+          KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
+          KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
+        run: node scripts/kis-observe-send.mjs
