@@ -6,7 +6,7 @@ const token=process.env.SITE_CHECK_TOKEN;
 if (!token) throw Error('Missing site token');
 const headers={'X-Site-Check':token};
 const mode=process.argv[2];
-const selected=[...files].filter(name=>mode!=='refs'||!/(after_hours|fx_usd)/.test(name));
+const selected=[...files].filter(name=>mode==='valuation'?name==='/data/hub_valuation_snapshot.json':mode!=='refs'||!/(after_hours|fx_usd)/.test(name));
 if(mode==='restore'){
   for(const name of selected){
     const r=await fetch(host+name,{headers,redirect:'error',signal:AbortSignal.timeout(30000)});
@@ -15,9 +15,9 @@ if(mode==='restore'){
     JSON.parse(body);
     fs.writeFileSync('.'+name,body);
   }
-}else if(mode==='refs'||mode==='publish'){
+}else if(mode==='valuation'||mode==='refs'||mode==='publish'){
   const docs=Object.fromEntries(selected.map(name=>[name,fs.readFileSync('.'+name,'utf8')]));
-  console.log('Verified closing session',assertClosingSession(docs));
+  if(mode!=='valuation')console.log('Verified closing session',assertClosingSession(docs));
   const r=await fetch(host+'/_private/publish',{method:'POST',headers,redirect:'error',body:JSON.stringify(docs)});
   if(!r.ok)throw Error('Private snapshot update '+r.status);
   for(const name of selected){
