@@ -348,7 +348,7 @@ jobs:
         id: refs
         if: >
           steps.fresh.outputs.skip != 'true' &&
-          (steps.slot.outputs.chain_slot == 'post_close') &&
+          (steps.slot.outputs.slot == 'regular_close' || steps.slot.outputs.chain_slot == 'post_close') &&
           (steps.sync_quotes.outputs.history_pending != 'true')
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
@@ -382,6 +382,8 @@ jobs:
           node scripts/build_hub_sector_returns.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
           node scripts/build_hub_volatility_snapshot.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
           node scripts/build_hub_bb_score.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
+          # Regular close publishes only guarded price-derived statistics.
+          if [[ "${{ steps.slot.outputs.slot }}" == regular_close ]]; then exit 0; fi
           set +e
           node scripts/build_hub_valuation_snapshot.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
           val_code=$?
@@ -393,14 +395,18 @@ jobs:
       - name: Publish snapshots to private DB
         if: >
           steps.fresh.outputs.skip != 'true' &&
-          steps.slot.outputs.chain_slot == 'post_close' &&
+          (steps.slot.outputs.slot == 'regular_close' || steps.slot.outputs.chain_slot == 'post_close') &&
           steps.sync_quotes.outputs.history_pending != 'true' &&
           steps.refs.outputs.skipped != 'true'
         env:
           SITE_CHECK_TOKEN: ${{ secrets.SITE_CHECK_TOKEN }}
         run: |
           node scripts/update_fx_from_naver.mjs || echo "::warning::FX unavailable"
-          node scripts/private_snapshots.mjs publish
+          if [[ "${{ steps.slot.outputs.slot }}" == regular_close ]]; then
+            node scripts/private_snapshots.mjs refs
+          else
+            node scripts/private_snapshots.mjs publish
+          fi
 
       - name: Verify views consistency
         if: >

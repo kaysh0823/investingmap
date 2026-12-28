@@ -170,9 +170,9 @@
     scrollFirstChartSearchHit(container, companies);
   }
 
-  var METRICS = ['perTtm', 'perFtm', 'perFy', 'pbr', 'peg', 'dvd'];
+  var METRICS = ['perFy', 'pbr', 'cap', 'perTtm', 'perFtm', 'peg', 'dvd'];
   var METRIC_STORAGE = 'im.valuation.metric';
-  var state = { metric: 'perTtm', sort: 'chain' };
+  var state = { metric: 'perFy', sort: 'chain' };
 
   var CHG_CLIP = 15;
   var CHG_RANGE = ['#c62828', '#e53935', '#8e3a3a', '#2a2e38', '#2e7d32', '#43a047', '#00c853'];
@@ -380,6 +380,16 @@
     Object.keys(L).forEach(function (k) {
       if (isUsableLabel(L[k])) out[k] = L[k];
     });
+    if (global.InvestingMapFiscal || opts?.publicSnapshot) {
+      out.metricPbr = lang === 'en' ? 'PBR FY (est.)' : 'PBR FY (추정)';
+      if (publicMetrics.includes(state.metric)) {
+        out.naDeficit = 'N/A';
+        out.legend = lang === 'en' ? 'Size = basic EPS · Color = RS · Lines = visible companies’ quartiles' :
+          '크기 = 기본주당이익 · 색상 = 시장 대비 RS · 점선 = 표시 종목의 25·50·75 백분위';
+        out.legendPer = lang === 'en' ? 'OpenDART · PER = price / EPS · Est. PBR = common market cap / owners’ equity' :
+          'OpenDART · PER = 주가 ÷ 기본주당이익 · 추정 PBR = 보통주 시가총액 ÷ 지배주주 자본(별도는 자본총계)';
+      }
+    }
     return out;
   }
 
@@ -414,9 +424,9 @@
     metricLoaded = true;
     try {
       var raw = global.localStorage && global.localStorage.getItem(METRIC_STORAGE);
-      state.metric = normalizeMetric(raw);
+      state.metric = raw ? normalizeMetric(raw) : 'perFy';
     } catch (e) {
-      state.metric = 'perTtm';
+      state.metric = 'perFy';
     }
   }
 
@@ -699,8 +709,8 @@
     if (metric === 'cap') return {value:q.cap / 1e8};
     q = q || {};
     var last =
-      company && typeof company.last === 'number' && company.last > 0
-        ? company.last
+      company && (company.quoteLast ?? company.last) > 0
+        ? (company.quoteLast ?? company.last)
         : null;
     if (metric === 'perTtm') {
       var eps = q.epsTtm;
@@ -1103,12 +1113,27 @@
     loading.textContent = labels.loading;
     container.appendChild(loading);
 
-    (opts.publicSnapshot ? Promise.resolve(opts.publicSnapshot) : fetchSnapshot())
+    // Use the exact observations merged into the table, even before daily snapshots publish.
+    const fiscal = global.InvestingMapFiscal && publicMetrics.includes(state.metric);
+    if (fiscal && !companies.some(c => c.fiscalQuote)) {
+      const hint = document.getElementById('valuation-hint');
+      const pending = companies.some(c => c.fiscalQuote === undefined);
+      loading.textContent = pending ? labels.loading : labels.noData;
+      if (hint) hint.textContent = loading.textContent;
+      return;
+    }
+    const local = fiscal ? { quotes: Object.fromEntries(companies.map(c => [c.ticker, c.fiscalQuote || {}])) } : opts.publicSnapshot;
+    (local ? Promise.resolve(local) : fetchSnapshot())
       .then(function (snapshot) {
         if (seq !== renderSeq) return;
         container.innerHTML = '';
         var live = !opts.publicSnapshot && sessionOpenNow();
-        if (!opts.publicSnapshot) syncBasisBadge(snapshot, labels, live);
+        if (fiscal) {
+          const hint = document.getElementById('valuation-hint');
+          const days = [...new Set(companies.map(c => c.fiscalQuote?.date).filter(Boolean))].sort();
+          const range = days.length > 1 ? days[0] + ' – ' + days.at(-1) : days[0];
+          if (hint) hint.textContent = range ? range + (opts.lang === 'en' ? ' · Price · FY ' : ' 시세 · 공시 FY ') + global.InvestingMapFiscal.year : labels.noData;
+        } else if (!opts.publicSnapshot) syncBasisBadge(snapshot, labels, live);
         measureContainerWidth(container, 0, function (width) {
           if (seq !== renderSeq) return;
           container.innerHTML = '';
@@ -1135,7 +1160,9 @@
     var lang = opts.lang === 'en' ? 'en' : 'ko';
 
     var marketVals = [];
-    Object.keys(quotes).forEach(function (t) {
+    const universe = (opts.publicSnapshot || global.InvestingMapFiscal) && publicMetrics.includes(metric) ? companies.map(c => c.ticker) : Object.keys(quotes);
+    universe.forEach(function (t) {
+      if (!quotes[t]) return;
       var v = marketMetricValue(quotes[t], metric);
       if (isPlottable(v, metric)) marketVals.push(v);
     });
@@ -1430,7 +1457,7 @@
         var clampDir = 0;
         // TTM/FY/PBR/배당: EPS ≤ 0 also sits in the N/A lane.
         // PER FTM / PEG use plottable only, so a TTM loss can still show a positive FTM.
-        var inNaLane = opts.publicSnapshot || metric === 'perFtm' || metric === 'peg'
+        var inNaLane = opts.publicSnapshot || (global.InvestingMapFiscal && publicMetrics.includes(metric)) || metric === 'perFtm' || metric === 'peg'
           ? !d.plottable
           : (!d.plottable || !(d.eps > 0));
         if (!inNaLane) {
@@ -1743,15 +1770,15 @@
     var el = ensureTip();
     var q = d.q || {};
     if (state.metric === 'cap') {
-      el.textContent = d.name+' · '+d.chain+' · '+Math.round(d.value).toLocaleString()+(lastOpts?.lang==='en'?' × KRW 100M · RS ':'억원 · RS ')+(d.rs ?? '—');
+      el.textContent = d.name+' · '+d.chain+(q.date?' · '+q.date:'')+' · '+Math.round(d.value).toLocaleString()+(lastOpts?.lang==='en'?' × KRW 100M · RS ':'억원 · RS ')+(d.rs ?? '—');
       el.style.display='block';
       moveTip(ev);
       return;
     }
-    if (lastOpts?.publicSnapshot) {
+    if (lastOpts?.publicSnapshot || (global.InvestingMapFiscal && publicMetrics.includes(state.metric))) {
       const ratio = v => v > 0 ? v.toFixed(2)+'×' : '—';
       const en=lastOpts.lang==='en';
-      el.textContent = d.name+' · '+d.chain+' · '+(en?(q.fyDate?q.fyDate+(q.group?' consolidated':' separate'):'No filing'):(q.fyDate ? q.fyDate+(q.group?' 연결':' 별도'):'공시 없음'))+
+      el.textContent = d.name+' · '+d.chain+(q.date?' · '+q.date:'')+' · '+(en?(q.fyDate?q.fyDate+(q.group?' consolidated':' separate'):'No filing'):(q.fyDate ? q.fyDate+(q.group?' 연결':' 별도'):'공시 없음'))+
         ' · PER FY '+ratio(q.perFy)+(en?' · Est. PBR ':' · 추정 PBR ')+ratio(q.pbrFy)+' · RS '+(d.rs ?? '—');
       el.style.display='block';
       moveTip(ev);
@@ -1778,15 +1805,7 @@
       formatMetric(perTtmShow, 'perTtm') +
       '×' +
       fyNote +
-      ' · ' +
-      labels.tipPerFy +
-      ': ' +
-      formatMetric(q.perFy, 'perFy') +
-      '×<br>' +
-      labels.tipPbr +
-      ': ' +
-      formatMetric(q.pbrTtm != null ? q.pbrTtm : q.pbrFy, 'pbr') +
-      '× · ' +
+      '<br>' +
       labels.tipEpsTtm +
       ': ' +
       (d.eps != null && isFinite(d.eps) ? formatMetric(d.eps, 'perTtm') : '—') +
@@ -1927,6 +1946,10 @@
 
   global.InvestingMapValuation = {
     render: render,
+    refreshFiscal: function () {
+      if (lastOpts && publicMetrics.includes(state.metric) &&
+          document.getElementById('tab-valuation')?.classList.contains('active')) renderChart();
+    },
     getMetric: function () {
       return state.metric;
     },

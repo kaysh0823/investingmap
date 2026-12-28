@@ -175,7 +175,7 @@ export async function buildVolatilitySnapshot(supabase, env = process.env) {
     }
   }
   if (refsRecentDd && series.recentDd && refsRecentDd !== series.recentDd) {
-    console.warn(
+    throw new Error(
       `[volatility] recentDd ${series.recentDd} != refs.recentDd ${refsRecentDd} — anchors should match`,
     );
   }

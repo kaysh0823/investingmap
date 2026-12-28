@@ -287,6 +287,17 @@
     return text;
   }
 
+  function syncFiscalHeaders() {
+    const per = document.getElementById('th-per');
+    const pbr = document.getElementById('th-pbr');
+    if (per) per.textContent = 'PER FY';
+    if (pbr) pbr.textContent = document.documentElement.lang === 'en' ? 'PBR FY (est.)' : 'PBR FY (추정)';
+  }
+  if (global.InvestingMapFiscal && global.document && global.MutationObserver) {
+    new MutationObserver(syncFiscalHeaders).observe(document.documentElement, { attributes:true, attributeFilter:['lang'] });
+    document.addEventListener('DOMContentLoaded', syncFiscalHeaders);
+  }
+
   function syncReturnMetaBadges(lang) {
     if (global.InvestingMapReturnsBadge && global.InvestingMapReturnsBadge.paint) {
       try {
@@ -377,6 +388,10 @@
     for (var i = 0; i < companies.length; i++) {
       var c = companies[i];
       var key = normalizeTicker(c.ticker);
+      if (global.InvestingMapFiscal) {
+        c.fiscalQuote = null;
+        c.per = c.pbr = null;
+      }
       if (!key) {
         c.quoteLast = c.quoteHi52 = c.quoteLo52 = c.quotePosition = null;
         c.turnoverWon = null;
@@ -420,8 +435,15 @@
           if (c.mcapAsOf) c.mcapAsOf = quoteAsOf;
         }
       }
-      if (typeof q.per === 'number' && isFinite(q.per)) c.per = q.per;
-      if (typeof q.pbr === 'number' && isFinite(q.pbr)) c.pbr = q.pbr;
+      if (global.InvestingMapFiscal) {
+        c.fiscalQuote = global.InvestingMapFiscal.quote(key, c.quoteLast, mcapIsFresh ? q.mcapWon : null);
+        c.fiscalQuote.date = formatAsOfYmdKst(quoteAsOf);
+        c.per = c.fiscalQuote.perFy;
+        c.pbr = c.fiscalQuote.pbrFy;
+      } else {
+        c.per = Number.isFinite(q.per) ? q.per : null;
+        c.pbr = Number.isFinite(q.pbr) ? q.pbr : null;
+      }
       if (Array.isArray(q.spark20) && q.spark20.length >= 2) {
         c.spark20 = q.spark20;
       } else {
@@ -708,7 +730,7 @@
           for (var k in items) {
             if (Object.prototype.hasOwnProperty.call(items, k)) {
               merged[k] = items[k];
-              mcapQuoteDates[k] = j.asOf;
+              mcapQuoteDates[k] = items[k]?.asOf || j.asOf;
             }
           }
         });
@@ -812,6 +834,8 @@
         } catch (e1) {}
         try {
           if (renderTable) renderTable();
+          if (global.InvestingMapFiscal) syncFiscalHeaders();
+          global.InvestingMapValuation?.refreshFiscal?.();
         } finally {
           invokeQuotesReady(onQuotesReady);
         }
@@ -857,6 +881,10 @@
         })
         .catch(function (err) {
           running = false;
+          if (!lastPayload && global.InvestingMapFiscal) {
+            mergeCompanies(companies, {});
+            global.InvestingMapValuation?.refreshFiscal?.();
+          }
           try { onError(err || new Error('quotes fetch failed')); } catch (e2) {}
           throw err;
         });

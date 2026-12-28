@@ -6,10 +6,8 @@
 (function (global) {
   'use strict';
 
-  /** lightweight-charts is not on cdnjs; jsDelivr serves the npm standalone build. */
   var publicPrices = !!global.document?.body?.dataset?.publicPrices;
-  var LWC_SRC = publicPrices ? '/public/layout/lwc.js' :
-    'https://cdn.jsdelivr.net/npm/lightweight-charts@5.2.1/dist/lightweight-charts.standalone.production.js';
+  var LWC_SRC = '/public/layout/lwc.js';
 
   var RANGES = ['3m', '6m', '1y', '2y', '3y', '5y'];
   var INTERVALS = ['daily', 'weekly'];
@@ -2027,8 +2025,7 @@
     state.liveBarTime = null;
     updateSubtitle();
 
-    return loadLwc()
-      .then(function (LWC) {
+    return Promise.resolve().then(function () {
         // Weekly MA120 and 125-bar normalization need substantially more than one year
         // of daily source bars, regardless of the selected display range.
         var requestRange = state.interval === 'weekly' ? '5y' : range;
@@ -2041,8 +2038,8 @@
           .catch(function () {
             return null;
           });
-        return Promise.all([ohlcP, quotesP]).then(function (pair) {
-          return { LWC: LWC, json: pair[0], quotes: pair[1] };
+        return Promise.all([ohlcP, quotesP, loadLwc()]).then(function (pair) {
+          return { LWC: pair[2], json: pair[0], quotes: pair[1] };
         });
       })
       .then(function (pack) {

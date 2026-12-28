@@ -72,9 +72,7 @@
       window.InvestingMapMomentum.render({...opts,indices:{...market,sectors:{[sector]:market.sectors[sector]}}});
     }else if(view===7){
       $('valuation-hint').textContent=lang==='en'?data.date+' close · FY '+dart.year:data.date+' 종가 · '+dart.year+' 사업연도 공시 기준';
-      window.InvestingMapValuation.render({...opts,publicSnapshot:{quotes},
-          labels:lang==='en'?{legend:'Size = basic EPS · Color = RS · Lines = public universe quartiles',legendPer:'Log scale',metricPbr:'PBR FY (est.)',naDeficit:'N/A'}:{legend:'크기 = 기본주당이익(미제공 시 최소 크기) · 색상 = 시장 대비 RS · 점선 = 공개 지도 전체 종목의 25·50·75 백분위',
-            naDeficit:'N/A',metricPbr:'PBR FY (추정)',legendPer:'가로축 = 선택한 지표 · 로그 눈금'}});
+      window.InvestingMapValuation.render({...opts,publicSnapshot:{quotes}});
     }else{
       window.InvestingMapNetmap.render({...opts,dataUrl:url,side:$('netmap-side'),panel:$('netmap-panel'),
         labels:networkLabels()});
@@ -93,10 +91,7 @@
   const quotes={};
   function enrich(){
     for(const [ticker,s] of Object.entries(data.stocks)){
-      const [fyDate,group,eps,equity]=dart.rows[ticker]||[];
-      const close=s.closes.at(-1);
-      quotes[ticker]={cap:s.cap,fyDate,group,epsFy:eps,
-        perFy:close>0&&eps>0?close/eps:null,pbrFy:s.cap>0&&equity>0?s.cap/equity:null};
+      quotes[ticker]=fiscalQuote(dart,ticker,s.closes.at(-1),s.cap);
     }
     for(const c of companies){
       const s=data.stocks[c.ticker],q=quotes[c.ticker];
@@ -110,7 +105,7 @@
   let companies=[],view=0,lang=params.get('lang')||localStorage.getItem('im_lang')||'ko';
   if(!['ko','en'].includes(lang))lang='ko';
   const filters=new Set();
-  let marketFilter='',sort='mcapWon',direction=-1;
+  let marketFilter='',sort='quotePosition',direction=-1;
   const enTabs=['🔥 Sector heatmap','📊 Momentum matrix','📊 Supply matrix','🕯️ Volatility candles','📉 Volatility distribution','📅 Performance calendar','⚖️ Valuation','🕸️ Network map','📋 Companies & filters'];
   const buttons=[...document.querySelectorAll('.tab-btn')];
   const koTabs=buttons.map(b=>b.textContent);
