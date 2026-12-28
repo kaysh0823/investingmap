@@ -1,3 +1,4 @@
+import {calendarVersion,readCalendar} from '../lib/calendar_basis.mjs';
 import { getSupabaseConfig } from '../lib/supabase_hub.mjs';
 import { loadTickerPerfCalendar } from '../lib/ticker_perf_calendar.mjs';
 import { readHubCache, putHubCache } from '../lib/hub_api_cache.mjs';
@@ -11,13 +12,14 @@ export async function onRequest(context) {
   const url = new URL(request.url);
   const ticker = String(url.searchParams.get('code') || '').trim().toUpperCase();
   if (!/^[0-9A-Z]{6}$/.test(ticker)) return new Response(JSON.stringify({ error: 'invalid_code' }), { status: 400, headers });
-  const cachePath = '/api/ticker_perf_calendar/cache/v1/' + kstYmdDash() + '/' + ticker;
+  const version = await calendarVersion(env);
+  const cachePath = '/api/ticker_perf_calendar/cache/v2/' + version + '/' + kstYmdDash() + '/' + ticker;
   const hit = await readHubCache(cachePath, url.origin);
   if (hit) return hit;
   try {
     const config = getSupabaseConfig(env);
     if (!config) throw new Error('missing_config');
-    const payload = await loadTickerPerfCalendar(config, ticker);
+    const payload = await loadTickerPerfCalendar(config, ticker, new Date(), await readCalendar(env, version));
     const hasData = payload.years.some(line => line.points.length);
     const response = new Response(JSON.stringify(payload), { headers: { ...headers, 'Cache-Control': `public, max-age=${hasData ? 300 : 30}` } });
     putHubCache(context, cachePath, url.origin, response);

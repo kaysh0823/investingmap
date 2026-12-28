@@ -2,24 +2,21 @@
     [9,'변동성 캔들','volatility-candles'],[10,'변동성 분포','volatility'],[11,'퍼포먼스 캘린더','perfcalendar'],[12,'거래대금','supply-matrix']];
 
   function calendarAdapter(calendar,companies){
-    function line(year,ticker){
-      const {rows,dates}=calendar[year],r=rows[ticker];
-      const points=(r?.values||[]).flatMap((v,i)=>Number.isFinite(v)?[{t:dates[i],v}]:[]);
-      return {year,points,baseDate:r?.base,baseMode:r?.base<dates[0]?'prior_year_end':'first_available'};
-    }
+    const line=(year,ticker)=>calendarLine(calendar,year,ticker);
     return {
       stock:ticker=>({ticker,years:Object.keys(calendar).map(Number).sort((a,b)=>b-a).map(y=>line(y,ticker))}),
       sector(year){
-        const sums=new Map();
+        const sums=new Map(),sampleDates=new Set(calendar[year].dates);
         const members=companies.map(c=>{
           const points=line(year,c.ticker).points,shares=c.mcapWon/c.quoteLast;
           for(const {t,v} of points){
+            if(!sampleDates.has(t))continue;
             const sum=sums.get(t)||{total:0,weight:0};
             sum.total+=v*shares;sum.weight+=shares;sums.set(t,sum);
           }
           return {...c,points};
         }).filter(c=>c.points.length);
-        const sectorAvg=[...sums].sort(([a],[b])=>a.localeCompare(b)).map(([t,s])=>({t,v:s.total/s.weight}));
+        const sectorAvg=[...sums].sort(([a],[b])=>a.localeCompare(b)).map(([t,s])=>({t,v:Math.round(s.total/s.weight*1e4)/1e4}));
         const indices={KOSPI:line(year,'KOSPI').points,KOSDAQ:line(year,'KOSDAQ').points};
         return {year,members,sectorAvg,indices};
       }
@@ -38,7 +35,7 @@
       }else if(key==='volatility'){
         window.InvestingMapVolatility.render({...opts,publicSnapshot:{quotes:charts.quotes,recentDd:data.date.replaceAll('-','')}});
       }else{
-        window.InvestingMapPerfCalendar.render({...opts,sectorId:sector,publicYear:Number(data.date.slice(0,4)),labels:{subtitle:lang==='en'?'Previous year-end close = 100. New listings start at their first close.':'전년 말 종가 = 100 · 신규 상장 종목은 첫 거래일 기준'},
+        window.InvestingMapPerfCalendar.render({...opts,sectorId:sector,publicYear:Number(data.date.slice(0,4)),
           publicCalendar:calendarAdapter(charts.calendar,opts.companies)});
       }
       message.remove();
@@ -101,6 +98,12 @@
         quotePosition:hi>lo?Math.min(100,Math.max(0,(c.quoteLast-lo)*100/(hi-lo))):null});
     }
   }
+  function marketCap(won) {
+    if (!(won>0)) return '—';
+    if (lang!=='en') return cap(won);
+    const rate=data.fx?.rate;
+    return rate>500 && rate<5000 ? '~$'+(won/rate/1e9).toFixed(2)+'B' : (won/1e9).toFixed(2)+'B KRW';
+  }
   const chainName=v=>lang==='en'&&v==='기타'?'Other':InvestingMapI18n.chainDisplayLabel(v,translations[sector][lang]);
   let companies=[],view=0,lang=params.get('lang')||localStorage.getItem('im_lang')||'ko';
   if(!['ko','en'].includes(lang))lang='ko';
@@ -121,16 +124,13 @@
       'hdr-title':t.title,'hdr-subtitle':t.subtitle,'fl-chain-label':t.flChain,
       'fl-market-label':t.flMarket,'table-note':t.note,'th-name':t.thName,'th-ticker':t.thTicker,
       'th-spark':en?'Chart':'차트','th-last':en?'Close':'종가','th-52hi':t.th52High,'th-52lo':t.th52Lo,
-      'th-position':t.thPosition,'th-mcap':en?'Market cap':'시가총액','th-market':t.thMarket,
+      'th-position':t.thPosition,'th-mcap':en?(data.fx?.rate>500&&data.fx.rate<5000?'Market cap (~$B)':'Market cap (KRW B)'):'시가총액','th-market':t.thMarket,
       'th-chain':t.thChain,'th-semtype':t.thSemType,'th-products':t.thProducts,'th-partners':t.thPartners,
       'th-per':'PER FY','th-pbr':en?'PBR FY (est.)':'PBR FY (추정)'};
     for(const n of [1,20,50,120,200])texts[n===1?'th-chg1d':'th-ret'+n+'d']=n+(en?'D':'일');
     for(const [id,label] of Object.entries(texts))if($(id)&&label)$(id).textContent=label;
     $('search-input').placeholder=t.searchPlaceholder;
     $('result-label').replaceChildren(t.resultLabel,$('show-count'),t.resultUnit);
-    const note=$('valuation-hint').nextElementSibling;
-    if(!note.dataset.ko)note.dataset.ko=note.innerHTML;
-    note.innerHTML=en?'<a href="https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do">FSS OpenDART annual reports</a> · Consolidated first · PER = close / basic EPS · Estimated PBR = common market cap / equity attributable to owners (total equity for separate accounts). Nonpositive or missing denominators are excluded.':note.dataset.ko;
     buttons.forEach((b,i)=>b.textContent=en?enTabs[i]:koTabs[i]);
     $('lang-toggle').textContent=en?'🇰🇷 한국어':'🇺🇸 English';
     $('theme-toggle').textContent=document.documentElement.dataset.theme==='light'?'🌙':'☀️';
@@ -177,7 +177,7 @@
       const safe=v=>{const el=document.createElement('span');el.textContent=v||'';return el.innerHTML;};
       const values=[lang==='en'?c.nameEn:c.name,c.ticker,'',c.quoteLast.toLocaleString(),
         ...[c.chg1dPct,c.ret20dPct,c.ret50dPct,c.ret120dPct,c.ret200dPct].map(pct),
-        fmt(c.quoteHi52),fmt(c.quoteLo52),c.quotePosition==null?'—':c.quotePosition.toFixed(1)+'%',c.rs==null?'—':c.rs.toFixed(1),en?fmt(c.mcapWon/1e9)+'B KRW':cap(c.mcapWon),c.per?.toFixed(2),c.pbr?.toFixed(2),c.market,chainName(c.chain),en?c.semTypeEn||c.semType:c.semType,en?c.productsEn||c.products:c.products,c.partners];
+        fmt(c.quoteHi52),fmt(c.quoteLo52),c.quotePosition==null?'—':c.quotePosition.toFixed(1)+'%',c.rs==null?'—':c.rs.toFixed(1),marketCap(c.mcapWon),c.per?.toFixed(2),c.pbr?.toFixed(2),c.market,chainName(c.chain),en?c.semTypeEn||c.semType:c.semType,en?c.productsEn||c.products:c.products,c.partners];
       values.forEach((v,i)=>{
         const td=document.createElement('td');tr.append(td);td.textContent=v||'—';
         if(i===0){
@@ -231,7 +231,7 @@
     InvestingMapTabState.onTabChange(key);
     if(key==='table')table();
     else if(key==='heatmap')InvestingMapHeatmap.render({container:$('heatmap-root'),legend:$('heatmap-legend'),companies,lang,
-      formatMcap:c=>lang==='en'?(c.mcapWon/1e9).toFixed(2)+'B KRW':cap(c.mcapWon),chainLabel:chainName,onSelect:c=>detail(c.ticker)});
+      formatMcap:c=>marketCap(c.mcapWon),chainLabel:chainName,onSelect:c=>detail(c.ticker)});
     else if(view)analysis();
   }
   ready.then(async()=>{

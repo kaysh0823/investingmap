@@ -450,7 +450,9 @@
     var titleEl = head.querySelector('#perfcalendar-title');
     if (titleEl) titleEl.textContent = labels.title;
     var hintEl = head.querySelector('#perfcalendar-hint') || document.getElementById('perfcalendar-hint');
-    if (hintEl) hintEl.textContent = labels.subtitle;
+    if (hintEl) hintEl.textContent = opts.lang === 'en'
+      ? 'Previous year-end close = 100 · New listings start at their first close · Adjusted price returns'
+      : '전년 마지막 종가 = 100 · 신규 상장은 첫 거래일 종가 기준 · 수정주가 수익률';
 
     var tabs = wrap.querySelector('#perfcalendar-year-tabs');
     if (!tabs) {

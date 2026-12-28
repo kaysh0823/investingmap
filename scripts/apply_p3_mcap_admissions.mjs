@@ -47,7 +47,7 @@ const ADMISSIONS = [
   { ticker: '014830', sector: 'chemical', chain: '정밀·특수화학', semType: '가성칼륨·탄산칼륨', semTypeEn: 'KOH / K2CO3', products: '가성칼륨·탄산칼륨', productsEn: 'Potassium hydroxide and carbonate', note: '칼륨화학' },
   { ticker: '001390', sector: 'chemical', chain: '비료·농화학', semType: '비료·정밀화학', semTypeEn: 'Fertilizer & specialty chem', products: '비료·정밀화학소재', productsEn: 'Fertilizers and specialty chemicals', note: '비료' },
   // bio / medtech
-  { ticker: '950260', sector: 'bio', chain: '신약개발', semType: '망막질환 신약', semTypeEn: 'Retinal disease therapeutics', products: '망막질환 신약개발', productsEn: 'Retinal disease drug development', note: '망막 신약' },
+  { ticker: '950260', nameEn: 'INGENIA Therapeutics (Reg.S)', sector: 'bio', chain: '신약개발', semType: '망막질환 신약', semTypeEn: 'Retinal disease therapeutics', products: '망막질환 신약개발', productsEn: 'Retinal disease drug development', note: '망막 신약' },
   { ticker: '187660', sector: 'bio', chain: '신약개발', semType: '세포·유전자 신약', semTypeEn: 'Cell/gene therapeutics', products: '세포·유전자 신약개발', productsEn: 'Cell and gene therapy development', note: '세포·유전자' },
   { ticker: '386380', sector: 'medtech', chain: '생체측정·모니터링', semType: '웨어러블 생체측정', semTypeEn: 'Wearable biomonitoring', products: '반지형 혈압·심방세동 웨어러블', productsEn: 'Ring-type BP/AFib wearable', note: '웨어러블' },
   // defense
@@ -115,7 +115,7 @@ for (const row of ADMISSIONS) {
     ...row,
     ticker: t,
     name: k.name || row.note,
-    nameEn: enMap.get(t)?.nameEn || k.nameEn || k.name || t,
+    nameEn: row.nameEn || enMap.get(t)?.nameEn || k.nameEn || k.name || t,
     market: k.market || 'KOSPI',
     mcapWon: k.mcap,
   });

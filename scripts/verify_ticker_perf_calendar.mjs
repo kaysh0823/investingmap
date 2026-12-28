@@ -17,6 +17,74 @@ assert.ok(lines[0].points.every(p => p.t <= '2026-11-03'), 'current year must no
 assert.equal(lines[2].baseMode, 'first_available');
 assert.equal(lines[3].points.length, 0);
 
+// Check every archived issuer against daily exchange reference prices.
+{
+  const { gunzipSync } = await import('node:zlib');
+  const { calendarLine, extendCalendarLine } = await import('../functions/lib/calendar_basis.mjs');
+  const { buildSectorPerfCalendarPayload } = await import('../functions/lib/sector_perf_calendar.mjs');
+  const { readPriceSeed } = await import('./lib/public_prices.mjs');
+  const calendar = JSON.parse(gunzipSync(fs.readFileSync(new URL('./portal_years.json.gz',import.meta.url))));
+  const seed = readPriceSeed();
+  const hub = JSON.parse(fs.readFileSync(new URL('../data/hub_index.json',import.meta.url)));
+  const shared = {calendar, date:seed.date, shares:{}};
+  let compared=0;
+  for (const year of Object.keys(calendar).map(Number)) {
+    for (const sector of Object.keys(hub.sectors)) {
+      const payload=await buildSectorPerfCalendarPayload(hub,null,sector,year,{
+        shared, tipDateDash:seed.date, tipRet1dPct:55
+      });
+      assert.equal(payload.tipRet1dPct,null);
+      for (const {ticker,points} of payload.members) {
+        const line=calendarLine(calendar,year,ticker);
+        assert.deepEqual(points,line.points);
+        const bars=seed.rows[ticker];
+        if (!bars) continue;
+        let v=100;
+        for (const [date,,,,close,,reference] of bars) {
+          if (date>line.baseDate && date<=points.at(-1).t) v*=close/reference;
+        }
+        assert.ok(Math.abs(v-points.at(-1).v)<0.0001,year+' '+ticker+' return');
+        compared++;
+      }
+    }
+  }
+  assert.ok(compared>2000);
+  console.log('Calendar daily reference checks:',compared);
+  const sample={2025:{dates:['2025-01-02','2025-08-21'],rows:{
+    A:{base:'2025-08-20',values:[null,125]}
+  }}};
+  const joined=extendCalendarLine(sample,2025,'A',{points:[
+    {t:'2025-08-21',v:100},{t:'2025-08-22',v:110},{t:'2026-01-02',v:200}
+  ]});
+  assert.deepEqual(joined.points,[{t:'2025-08-20',v:100},{t:'2025-08-21',v:125},{t:'2025-08-22',v:137.5}]);
+  const {loadTickerPerfCalendar} = await import('../functions/lib/ticker_perf_calendar.mjs');
+  const ticker = '005930';
+  const dates = ['2026-12-24','2026-12-28'];
+  const snapshot = {date:dates[0], shares:{[ticker]:10}, calendar:{
+    2026:{dates:[dates[0]], rows:{[ticker]:{base:'2025-12-30',values:[120]}}}
+  }};
+  const config = {url:'https://test.invalid',anonKey:'test'};
+  const originalFetch = globalThis.fetch;
+  try {
+    globalThis.fetch = async url => {
+      const select = new URL(url).searchParams.get('select');
+      return Response.json(select === 'trade_date' || select === 'ticker,trade_date,close'
+        ? dates.map((trade_date,i)=>({trade_date,ticker,close:100+10*i})) : []);
+    };
+    const stock = await loadTickerPerfCalendar(config,ticker,new Date('2026-12-28T08:00Z'),snapshot);
+    const sector = await buildSectorPerfCalendarPayload({sectors:{test:{companies:[{ticker}]}}},config,'test',2026,{
+      shared:snapshot,tipDateDash:dates[1],tipRet1dPct:10
+    });
+    assert.deepEqual(stock.years[0].points,[{t:dates[0],v:120},{t:dates[1],v:132}]);
+    assert.deepEqual(sector.members[0].points,stock.years[0].points);
+    assert.equal(sector.sectorAvg.at(-1).v,132);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+  assert.equal(joined.baseMode,'first_available');
+  assert.equal(extendCalendarLine(sample,2025,'A',{points:[{t:'2025-08-22',v:110}]}).points.length,2);
+}
+
 const source = fs.readFileSync(new URL('../js/map_perfcalendar_years.js', import.meta.url), 'utf8');
 const { document, Event } = parseHTML('<html><head></head><body><div class="perfcalendar-wrap"><p id="perfcalendar-hint"></p><div class="perf-tab-search-row"></div><div id="perfcalendar-root"></div><div id="perfcalendar-legend"></div></div></body></html>');
 const opts = { container: document.getElementById('perfcalendar-root'), legend: document.getElementById('perfcalendar-legend'), lang: 'ko', companies: [{ ticker: '005930', name: '삼성전자', chain: '메모리' }, { ticker: '000990', name: 'DB하이텍', chain: '파운드리' }, { ticker: '000660', name: 'SK하이닉스', chain: '메모리' }, { ticker: '999999', name: '미분류' }] };

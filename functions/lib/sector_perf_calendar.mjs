@@ -4,6 +4,7 @@
  * subrequests stay within limits (full-year daily × 85 members was ~44+ pages).
  */
 
+import { readCalendar, extendCalendarLine } from './calendar_basis.mjs';
 import { fetchSupabaseJson, getSupabaseConfig, numOrNull } from './supabase_hub.mjs';
 import {
   SECTOR_ORDER,
@@ -17,7 +18,7 @@ import { kstDateParts, kstYmdDash } from './krx_session.mjs';
 import { aggregateSectorReturns } from './returns_core.mjs';
 import { loadReturnSource } from './hub_returns_source.mjs';
 
-export const PERF_CALENDAR_CACHE_VERSION = 'v8';
+export const PERF_CALENDAR_CACHE_VERSION = 'v9';
 export const PERF_CALENDAR_YEAR_SPAN = 5; // current .. current-4
 export const PERF_CALENDAR_TICKER_BATCH = 40;
 /** In-year chart points (weekly-ish); +1 prior-year base day fetched separately. */
@@ -360,47 +361,63 @@ export async function buildSectorPerfCalendarPayload(hubIndex, config, sectorId,
   const tickers = membersMeta.map((m) => m.ticker);
   const sharesByTicker = opts.sharesByTicker || new Map();
 
-  const allDates = await fetchTradingDatesInRange(config, from, to);
-  const sampleDates = buildPerfCalendarSampleDates(allDates, yearStart, yearEnd);
+  const shared = opts.shared;
+  const block = shared?.calendar[year];
+  const cutoff = block?.dates.at(-1);
+  const complete = cutoff && year < Number(shared.date.slice(0, 4));
+  const allDates = complete ? [] : await fetchTradingDatesInRange(config, cutoff || from, to);
+  const sampleDates = cutoff
+    ? [cutoff, ...allDates.filter(t => t > cutoff)]
+    : buildPerfCalendarSampleDates(allDates, yearStart, yearEnd);
+  const needTail = !block || sampleDates.length > 1;
 
-  const [closeByTicker, adjByTicker, indices] = await Promise.all([
+  const [closeByTicker, adjByTicker, indices] = !needTail ? [new Map(), new Map(), {}] : await Promise.all([
     fetchMemberCloseSeriesForDates(config, tickers, sampleDates),
     fetchAdjustmentsByTicker(config, tickers),
     fetchIndexRebasedForDates(config, sampleDates, yearStart, yearEnd),
   ]);
 
+  if (block) {
+    for (const code of INDEX_CODES) {
+      indices[code] = extendCalendarLine(shared.calendar,year,code,{points:indices[code] || []}).points;
+    }
+  }
   const members = [];
   for (const meta of membersMeta) {
     const closes = closeByTicker.get(meta.ticker) || [];
-    const points = rebaseMemberPoints(
+    const tail = rebaseMemberPoints(
       closes,
       adjByTicker.get(meta.ticker) || [],
       yearStart,
       yearEnd,
     );
+    const {points} = extendCalendarLine(shared?.calendar, year, meta.ticker, {
+      points:tail, baseDate:closes[0]?.t
+    });
     if (!points.length) continue;
     members.push({
       ticker: meta.ticker,
       name: meta.name,
       nameEn: meta.nameEn,
       market: meta.market,
-      shares: sharesByTicker.get(meta.ticker) ?? null,
+      shares: shared?.shares[meta.ticker] ?? sharesByTicker.get(meta.ticker) ?? null,
       points,
     });
   }
 
-  let sectorAvg = buildSectorAvgPoints(members);
+  // An inserted IPO base is an individual point, not a market-wide sample.
+  const sharedDates = new Set(block?.dates);
+  let sectorAvg = buildSectorAvgPoints(members).filter(p =>
+    !block || sharedDates.has(p.t) || p.t > cutoff);
 
   // Live/official tip: last day-change matches aggregateSectorReturns 1D.
   const tipRet = opts.tipRet1dPct;
   const tipDate = opts.tipDateDash; // YYYY-MM-DD
-  if (tipRet != null && Number.isFinite(tipRet) && sectorAvg.length) {
+  if (tipDate?.startsWith(year + '-') && Number.isFinite(tipRet) && sectorAvg.length) {
     const last = sectorAvg[sectorAvg.length - 1];
     const tipV = roundIndex(last.v * (1 + tipRet / 100));
     if (tipDate && tipDate > last.t) {
       sectorAvg = [...sectorAvg, { t: tipDate, v: tipV }];
-    } else {
-      sectorAvg = [...sectorAvg.slice(0, -1), { t: last.t, v: tipV }];
     }
   }
 
@@ -415,7 +432,7 @@ export async function buildSectorPerfCalendarPayload(hubIndex, config, sectorId,
     sectorAvg,
     indices,
     tradingDays,
-    sampleDates: sampleDates.filter((d) => d >= yearStart && d <= yearEnd),
+    sampleDates: sectorAvg.map(p => p.t),
     asOf: opts.asOf || new Date().toISOString(),
     sessionOpen: opts.sessionOpen ?? null,
     numeratorMode: opts.numeratorMode ?? null,
@@ -424,7 +441,7 @@ export async function buildSectorPerfCalendarPayload(hubIndex, config, sectorId,
     k: opts.k ?? null,
     dataVersion: opts.dataVersion ?? null,
     refsEtag: opts.refsEtag ?? null,
-    tipRet1dPct: tipRet ?? null,
+    tipRet1dPct: tipDate?.startsWith(year + '-') ? tipRet ?? null : null,
   };
 }
 
@@ -434,8 +451,12 @@ export async function buildSectorPerfCalendarPayload(hubIndex, config, sectorId,
  * @param {string} sectorId
  * @param {number} year
  */
-export async function buildSectorPerfCalendarFromEnv(hubIndex, env, sectorId, year, request = null) {
+export async function buildSectorPerfCalendarFromEnv(hubIndex, env, sectorId, year, request = null, version) {
+  const shared = await readCalendar(env, version);
   const config = getSupabaseConfig(env);
+  if (shared?.calendar[year] && year < Number(shared.date.slice(0,4))) {
+    return buildSectorPerfCalendarPayload(hubIndex, config, sectorId, year, {shared});
+  }
   if (!config) {
     return {
       sector: sectorId,
@@ -493,5 +514,5 @@ export async function buildSectorPerfCalendarFromEnv(hubIndex, env, sectorId, ye
     tipOpts = {};
   }
 
-  return buildSectorPerfCalendarPayload(hubIndex, config, sectorId, year, tipOpts);
+  return buildSectorPerfCalendarPayload(hubIndex, config, sectorId, year, {...tipOpts, shared});
 }

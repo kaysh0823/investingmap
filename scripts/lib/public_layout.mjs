@@ -1,3 +1,4 @@
+import {calendarLine} from '../../functions/lib/calendar_basis.mjs';
 import JSON5 from 'json5';
 import {readPriceSeed,adjustedBars,range52} from './public_prices.mjs';
 import fs from 'node:fs';
@@ -42,7 +43,6 @@ export function layout(source,id='',slug=''){
   actions.insertAdjacentHTML('afterbegin','<button class="lang-toggle" data-login>로그인</button>');
   if(!id)actions.insertAdjacentHTML('afterbegin','<small id="quotes-asof"></small>');
   body.insertAdjacentHTML('beforeend','<p class="public-note">출처 · 금융위원회 <a href="https://www.data.go.kr/data/15094808/openapi.do">주식시세정보</a> 및 <a href="https://www.data.go.kr/data/15094807/openapi.do">지수시세정보</a> (한국거래소 제공) · 공공누리 제1유형 · Investing Map 가공</p>');
-  if(id)d.querySelector('#valuation-hint').insertAdjacentHTML('afterend','<p class="public-note">출처 · <a href="https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do">금융감독원 전자공시 사업보고서</a> · 연결 우선, 없으면 별도 · PER = 종가 ÷ 기본주당이익 · 추정 PBR = 보통주 시가총액 ÷ 지배주주 자본(별도는 자본총계) · 주식분할과 우선주 등으로 거래소 수치와 다를 수 있습니다. 분모가 0 이하이거나 자료가 없으면 미표시합니다.</p>');
   body.querySelector('p.public-note:last-child').id='public-source';
   const title=d.title.replace(/[<>&]/g,'');
   const html=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
@@ -125,6 +125,7 @@ export function buildLayouts(repo,out){
   const bundle=(names,tail)=>`(function(){
     const catalog=${JSON.stringify(catalog)};
     ${adjustedBars.toString()}
+    ${calendarLine.toString()}
     ${read('js/public_portal.js')}
     (function(fetch,sessionStorage){
       ${names.map(name=>read('js/'+name+'.js')).join('\n;\n')}

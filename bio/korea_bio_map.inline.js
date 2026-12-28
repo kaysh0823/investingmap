@@ -252,7 +252,7 @@
       },
 
       {
-        id: 'bio_31', name: '인제니아테라퓨틱스(Reg.S)', nameEn: '인제니아테라퓨틱스(Reg.S)', ticker: '950260', market: 'KOSDAQ', chain: '신약개발',
+        id: 'bio_31', name: '인제니아테라퓨틱스(Reg.S)', nameEn: 'INGENIA Therapeutics (Reg.S)', ticker: '950260', market: 'KOSDAQ', chain: '신약개발',
         semType: '망막질환 신약', semTypeEn: 'Retinal disease therapeutics',
         products: '망막질환 신약개발', productsEn: 'Retinal disease drug development',
         sectorId: 'smallmol',

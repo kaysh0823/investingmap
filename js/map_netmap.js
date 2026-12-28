@@ -618,6 +618,7 @@
       var copy = Object.assign({}, n);
       if (n.ticker && tickers[String(n.ticker)]) {
         var c = tickers[String(n.ticker)];
+        if (c.nameEn) copy.nameEn = c.nameEn;
         copy._mcapWon = c.mcapWon > 0 ? c.mcapWon : null;
         copy._rs = typeof c.rs === 'number' && isFinite(c.rs) ? c.rs : null;
         copy._market = c.market || c.Market || '';

@@ -968,6 +968,27 @@
     );
   }
 
+  function syncFiscalNote(opts) {
+    const hint = document.getElementById('valuation-hint');
+    if (!hint) return;
+    let note = document.getElementById('valuation-method');
+    if (!note) {
+      note = document.createElement('p');
+      note.id = 'valuation-method';
+      note.style.cssText = 'font-size:12px;color:var(--text-muted,#8b949e);line-height:1.5;margin:4px 8px';
+      hint.insertAdjacentElement('afterend', note);
+    }
+    note.hidden = !publicMetrics.includes(state.metric) || state.metric === 'cap';
+    const en = opts.lang === 'en';
+    const source = document.createElement('a');
+    source.href = 'https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do';
+    source.textContent = en ? 'FSS OpenDART annual reports' : '금융감독원 전자공시 사업보고서';
+    source.style.color = 'inherit';
+    note.replaceChildren(source, en
+      ? ' · Consolidated first, otherwise separate · PER = price / basic EPS · Estimated PBR = common market cap / equity attributable to owners (total equity for separate accounts). Missing or nonpositive denominators are excluded. Splits and preferred shares may affect comparability.'
+      : ' · 연결 우선, 없으면 별도 · PER = 주가 ÷ 기본주당이익 · 추정 PBR = 보통주 시가총액 ÷ 지배주주 자본(별도는 자본총계) · 분모가 없거나 0 이하이면 미표시합니다. 주식분할과 우선주 등으로 거래소 수치와 다를 수 있습니다.');
+  }
+
   function syncBasisBadge(snapshot, labels, liveSession) {
     var hint = document.getElementById('valuation-hint');
     if (!hint) return;
@@ -1099,6 +1120,7 @@
     var opts = lastOpts;
     var container = opts.container;
     if (!container || typeof d3 === 'undefined') return;
+    syncFiscalNote(opts);
     var labels = labelsFor(opts);
     var companies = Array.isArray(opts.companies)
       ? opts.companies
