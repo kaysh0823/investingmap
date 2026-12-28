@@ -28,7 +28,7 @@ export const portalStyle = `
 #portal #legend{display:grid;align-content:start;gap:2px;flex:1;min-height:0}
 #portal #legend button{display:flex;align-items:center;gap:4px;font-variant-numeric:tabular-nums}
 #portal #legend button span{font:inherit;text-overflow:ellipsis;overflow:hidden}
-#portal #legend button b{margin-left:auto}
+#portal #legend button b{margin-left:auto;flex:none;min-width:7.5ch;padding:0 4px;border-radius:3px;text-align:right;justify-self:start}
 #portal #legend button i{font:inherit;color:#afbed0;min-width:16px}
 #portal #legend button:before{flex:none}
 @media(max-width:620px){

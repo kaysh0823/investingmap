@@ -108,7 +108,7 @@ test('public heatmap opens first and preserves market-cap area across periods',a
   Object.defineProperties(map,{clientWidth:{value:980},clientHeight:{value:480}});
   const data=fixture();
   const script=readFileSync('js/public_portal.js','utf8');
-  runInNewContext(script,{document,window:{addEventListener(){}},fetch:async()=>({ok:true,json:async()=>data})});
+  runInNewContext(script,{document,matchMedia:()=>({matches:false}),window:{addEventListener(){}},fetch:async()=>({ok:true,json:async()=>data})});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(element('views').firstElementChild.textContent,'히트맵');
   assert.equal(map.children.length,29);
@@ -125,6 +125,18 @@ test('public heatmap opens first and preserves market-cap area across periods',a
   }
   element('weights').lastElementChild.onclick();
   assert.deepEqual(geometry(),initial);
+  element('map-period').children[2].onclick();
+  const tile=map.firstElementChild;
+  Object.defineProperty(element('legend'),'clientHeight',{value:700});
+  element('trend').getContext=()=>new Proxy({},{get:()=>()=>{}});
+  element('views').children[2].onclick();
+  const values=element('legend').querySelectorAll('button b');
+  assert.equal(values.length,29);
+  for(const value of values){
+    assert.equal(value.textContent,tile.querySelector('strong').textContent);
+    assert.equal(value.style.background,tile.style.background);
+    assert.equal(value.style.color,tile.style.color);
+  }
 });
 
 test('public heatmap, performance and ranking cells use the signed-in return palette and contrast curve',async()=>{

@@ -179,7 +179,7 @@
       label.textContent=s.name;
       const ret=s.line.at(-1);
       value.textContent=fmt(ret);
-      value.style.color=ret>0?'#ff929b':ret<0?'#82bcff':'inherit';
+      heat(value,ret);
       b.append(rank,label,value);
       b.setAttribute('aria-pressed',String(selected.has(s.id)));
       b.onclick=()=>{toggle(s);legend.querySelectorAll('button')[sectors.indexOf(s)%size]?.focus({preventScroll:true});};
