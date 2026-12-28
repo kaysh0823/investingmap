@@ -105,7 +105,7 @@ function publicModel(url){
       ...Object.fromEntries([1,5,20,50,120,200].map((p,i)=>['return'+p+'dPct',r.returns[i]]))}]))};
     case '/api/hub_sector_trend':
     case '/api/hub_trend':{
-      const sectors=mode.rows.map(r=>({sector:r.id,name:r.name,nameEn:catalog[r.id].meta.shortEn||catalog[r.id].meta.en,series:series(n===1?[100,100+r.returns[0]]:r.lines[n]||[])}));
+      const sectors=mode.rows.map(r=>({sector:r.id,name:catalog[r.id].meta.ko||r.name,nameEn:catalog[r.id].meta.shortEn||catalog[r.id].meta.en,series:series(n===1?[100,100+r.returns[0]]:r.lines[n]||[])}));
       const indices=Object.entries(data.indices).map(([code,a])=>({code,series:series(a.slice(-n-1).map(v=>100*v/a.at(-n-1)))}));
       const trends=Object.fromEntries(sectors.map(s=>[s.sector,s.series.map(p=>({...p,v:p.v-100}))]));
       return {...base,closingOnly:true,horizon:n+'d',sectors,indices,trends};

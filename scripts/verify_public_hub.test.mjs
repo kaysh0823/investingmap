@@ -129,10 +129,34 @@ test('public layouts reuse the signed-in menu and remove private quotes before s
     assert.equal(r.status,200);
     const {document}=parseHTML(await r.text());
     assert.equal(document.body.dataset.sector,id);
+    if(id==='bio')assert.ok(document.querySelector('#bio-filters .bio-options'));
     const tabs=d=>[...d.querySelectorAll('.tab-btn')].map(b=>[b.id,b.textContent]);
     assert.deepEqual(tabs(document),tabs(parseHTML(raw).document));
     assert.equal(document.querySelectorAll('#table-body tr,script:not([src]),[onclick]').length,0);
     assert.doesNotMatch(html,/koreanCompanies|live_quotes|hub_return_refs|api\/quotes/);
+  }
+});
+
+test('listing labels agree across the hub, search and network; all active biotech profiles are bilingual',async()=>{
+  const {default:JSON5}=await import('json5');
+  const search=JSON.parse(readFileSync('data/search_index.json','utf8'));
+  for(const [sector,ticker,name,nameEn] of [
+    ['auto','381970','KG모빌리티플랫폼','KG Mobility Platform'],
+    ['bio','000640','동아제약','Dong-A Pharmaceutical'],
+    ['bio','086450','DK센텔리안','DK Centellian']
+  ]){
+    const company=hub.sectors[sector].companies.find(c=>c.ticker===ticker);
+    const node=JSON.parse(readFileSync('data/netmap/'+sector+'.json','utf8')).nodes.find(c=>c.ticker===ticker);
+    const hit=search.find(c=>c.t===ticker);
+    for(const pair of [[company.name,company.nameEn],[node.nameKo,node.nameEn],[hit.k,hit.e]])
+      assert.deepEqual(pair,[name,nameEn]);
+  }
+  const profiles=file=>JSON5.parse(readFileSync(file,'utf8').split('const bioProfiles = ')[1].split(/;\s*\r?\n/)[0]);
+  const source=profiles('bio/bio_inline_tail.js');
+  assert.deepEqual(source,profiles('bio/korea_bio_map.inline.js'));
+  for(const {ticker} of hub.sectors.bio.companies){
+    assert.equal(source[ticker]?.length,4,ticker);
+    assert.ok(source[ticker].every(v=>v.trim()),ticker);
   }
 });
 
