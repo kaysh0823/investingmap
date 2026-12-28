@@ -269,6 +269,39 @@
       margin-top: 8px
     }
 
+    .hub-returns { margin-bottom: 24px; min-width: 0; }
+    .hub-returns-scroll { overflow: auto; border: 1px solid var(--border); border-radius: 12px; }
+    .hub-returns table {
+      width: 100%; min-width: 700px; border-spacing: 0; table-layout: fixed;
+      color: var(--text); font-size: 13px; font-variant-numeric: tabular-nums;
+    }
+    .hub-returns th, .hub-returns td { padding: 8px 12px; text-align: right; background: var(--surface); }
+    .hub-returns tr > :first-child {
+      position: sticky; left: 0; width: 22%; text-align: left; word-break: keep-all;
+      border-right: 1px solid var(--border); font-weight: 600;
+    }
+    .hub-returns thead th { background: var(--surface2); padding: 0; }
+    .hub-returns button {
+      display: flex; align-items: center; justify-content: flex-end; gap: 5px;
+      width: 100%; padding: 12px; border: 0; background: none; color: var(--text-muted);
+      font: inherit; font-weight: 700; cursor: pointer;
+    }
+    .hub-returns th:first-child button { justify-content: flex-start; }
+    .hub-returns button:focus-visible { outline: 2px solid var(--accent); outline-offset: -3px; }
+    .hub-returns [aria-sort] button, .hub-returns button:hover { color: var(--accent); }
+    .hub-returns tbody tr > * { border-top: 1px solid var(--border); }
+    .hub-returns td { white-space: nowrap; font-weight: 600; }
+    .hub-returns .is-up { color: #3fb950; }
+    .hub-returns .is-down { color: #f85149; }
+    [data-theme="light"] .hub-returns .is-up { color: #147437; }
+    [data-theme="light"] .hub-returns .is-down { color: #b42318; }
+    .hub-returns td.is-flat { color: var(--text-muted); }
+    .hub-returns td.sorted { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+    .hub-returns tbody tr:hover > * { background: var(--surface2); }
+    @media (max-width: 768px) {
+      .hub-returns table { min-width: 628px; font-size: 12px; }
+      .hub-returns th, .hub-returns td, .hub-returns button { padding-inline: 8px; }
+    }
     .hub-dashboard-row {
       display: grid;
       grid-template-columns: 1fr;
@@ -2100,6 +2133,19 @@
       <div id="hub-sector-pulse-body"></div>
     </section>
 
+    <section id="hub-sector-returns" class="hub-returns" aria-labelledby="hub-returns-title">
+      <div class="hub-pulse-head">
+        <h2 id="hub-returns-title">Sector returns</h2>
+        <p id="hub-returns-basis"></p>
+      </div>
+      <div class="hub-returns-scroll">
+        <table id="hub-returns-table" aria-labelledby="hub-returns-title" aria-describedby="hub-returns-basis">
+          <thead><tr></tr></thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </section>
+
     <section id="hub-sector-trend" class="hub-trend" aria-labelledby="hub-trend-title">
       <div class="hub-trend-head">
         <div>
@@ -2517,7 +2563,7 @@
   <script src="js/returns_tick.js?v=67fa0ba1"></script>
   <script src="js/returns_badge.js?v=20348c1a"></script>
   <script src="js/sector_weighting.js?v=9b87ed82"></script>
-  <script src="js/hub_dashboard.js?v=47bb85d6"></script>
+  <script src="js/hub_dashboard.js?v=sector-returns-1"></script>
   <script src="js/map_tab_search.js?v=c1d43a06"></script>
   <script src="js/candle_modal.js?v=6767710b"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>

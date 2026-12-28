@@ -114,8 +114,10 @@ test('public layouts reuse the signed-in menu and remove private quotes before s
   const {layout}=await import('./lib/public_layout.mjs');
   const {parseHTML}=await import('linkedom');
   const home=layout(readFileSync('index.html','utf8')).html;
-  for(const id of ['hub-sector-pulse','hub-sector-trend','hub-sector-rankings','hub-range-scatter'])
+  for(const id of ['hub-sector-pulse','hub-sector-returns','hub-sector-trend','hub-sector-rankings','hub-range-scatter'])
     assert.ok(home.includes('id="'+id+'"'));
+  assert.ok(home.indexOf('id="hub-sector-pulse"') < home.indexOf('id="hub-sector-returns"'));
+  assert.ok(home.indexOf('id="hub-sector-returns"') < home.indexOf('id="hub-sector-trend"'));
   assert.doesNotMatch(home,/industry-picker|shortcuts|live_quotes|onload=/);
   for(const [id,{meta}] of Object.entries(hub.sectors)){
     const raw=readFileSync(meta.map,'utf8');

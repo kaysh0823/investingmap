@@ -1087,12 +1087,80 @@
     });
   }
 
+  var returnsSort = { key: 'return1dPct', direction: -1 };
+
+  function renderReturnsTable(lang, sectors, local) {
+    var table = document.getElementById('hub-returns-table');
+    if (!table) return;
+    var en = lang === 'en';
+    var labels = t(lang);
+    document.getElementById('hub-returns-title').textContent = en ? 'Sector returns' : '섹터 수익률';
+    document.getElementById('hub-returns-basis').textContent = sectorWeighting === 'equal'
+      ? (en ? 'Equal-weighted' : '동일가중') : (en ? 'Market-cap weighted' : '시가총액 가중');
+    var columns = [{ retKey: 'name' }].concat(PULSE_HORIZONS);
+    var header = table.tHead.rows[0];
+    columns.forEach(function (column, i) {
+      var key = column.retKey;
+      var th = header.cells[i];
+      if (!th) {
+        th = document.createElement('th');
+        th.scope = 'col';
+        th.innerHTML = '<button type="button"><span></span><span aria-hidden="true"></span></button>';
+        header.appendChild(th);
+        th.firstChild.addEventListener('click', function () {
+          returnsSort.direction = returnsSort.key === key ? -returnsSort.direction : key === 'name' ? 1 : -1;
+          returnsSort.key = key;
+          renderReturnsTable(pageLang(), dashboardData.sectors || {}, localSectorStats());
+        });
+      }
+      var active = key === returnsSort.key;
+      var asc = returnsSort.direction === 1;
+      if (active) th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
+      else th.removeAttribute('aria-sort');
+      th.firstChild.firstChild.textContent = i ? labels[column.labelKey] : (en ? 'Sector' : '섹터명');
+      th.firstChild.lastChild.textContent = active ? (asc ? '↑' : '↓') : '↕';
+    });
+    var collator = new Intl.Collator(lang, { numeric: true });
+    var rows = SECTOR_ORDER.filter(function (id) { return hubData.sectors[id]; }).map(function (id) {
+      var meta = hubData.sectors[id].meta || {};
+      var values = sectors[id] || local[id] || {};
+      var row = { name: meta[lang] || meta.ko || id };
+      PULSE_HORIZONS.forEach(function (h) {
+        var value = values[h.retKey];
+        row[h.retKey] = Number.isFinite(value) ? value : null;
+      });
+      return row;
+    });
+    rows.sort(function (a, b) {
+      var x = a[returnsSort.key], y = b[returnsSort.key];
+      if (x == null || y == null) return Number(x == null) - Number(y == null);
+      var diff = returnsSort.key === 'name' ? collator.compare(x, y) : x - y;
+      return diff * returnsSort.direction || collator.compare(a.name, b.name);
+    });
+    var body = table.tBodies[0];
+    body.textContent = '';
+    rows.forEach(function (row) {
+      var tr = body.insertRow();
+      var name = document.createElement('th');
+      name.scope = 'row';
+      name.textContent = row.name;
+      tr.appendChild(name);
+      PULSE_HORIZONS.forEach(function (h) {
+        var value = row[h.retKey];
+        var cell = tr.insertCell();
+        cell.className = returnClass(value) + (h.retKey === returnsSort.key ? ' sorted' : '');
+        cell.textContent = value == null ? '—' : formatPct(value, lang);
+      });
+    });
+  }
+
   function renderPulse(lang) {
     var wrap = document.getElementById('hub-sector-pulse-body');
     if (!wrap || !hubData) return;
     var labels = t(lang);
     var local = localSectorStats();
     var sectors = dashboardData && dashboardData.sectors ? dashboardData.sectors : {};
+    renderReturnsTable(lang, sectors, local);
     var cards = buildPulseCards(lang, sectors, local, pulseHorizonKey)
       .concat(buildIndexPulseCards(lang, pulseHorizonKey))
       .sort(function (a, b) {
