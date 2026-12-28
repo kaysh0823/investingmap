@@ -16,27 +16,34 @@ function login(){
 document.querySelectorAll('[data-login]').forEach(b=>b.onclick=login);
 function detail(ticker){
   const s=data?.stocks[ticker];
-  if(!s)return;
-  const modal=document.createElement('dialog');
-  modal.id='public-detail';
-  const close=document.createElement('button');
-  close.textContent='×';close.style.float='right';close.onclick=()=>modal.close();
-  const heading=document.createElement('h3');
-  heading.textContent=s.name+' · '+ticker;
-  const info=document.createElement('p');
-  const series=s.closes.slice(-201).filter(v=>v>0);
-  info.textContent=data.date+' 종가 '+series.at(-1).toLocaleString()+'원 · '+cap(s.cap)+' · 최근 '+series.length+'거래일';
-  modal.append(close,heading,info);
-  const svg=d3.select(modal).append('svg').attr('viewBox','0 0 520 205');
-  const y=d3.scaleLinear().domain(d3.extent(series)).nice().range([175,10]);
-  const x=d3.scaleLinear().domain([0,series.length-1]).range([65,506]);
-  svg.append('g').attr('transform','translate(62,0)').call(d3.axisLeft(y).ticks(5));
-  svg.append('path').attr('d',d3.line().x((_,i)=>x(i)).y(y)(series)).attr('fill','none').attr('stroke','#58a6ff').attr('stroke-width',2);
-  for(const i of [0,series.length-1])svg.append('text').attr('x',x(i)).attr('y',198).attr('text-anchor',i?'end':'start').attr('fill','currentColor').text(data.sessions.at(i-series.length));
-  const full=document.createElement('button');full.textContent='상세 차트 · 로그인';full.onclick=login;
-  modal.append(full);document.body.append(modal);modal.onclose=()=>modal.remove();modal.showModal();
+  if(s)window.InvestingMapCandleModal.open({ticker,name:s.name});
 }
-window.InvestingMapCandleModal={open:c=>detail(c?.ticker||c)};
+let chartRequest;
+function loadCharts(){
+  return chartRequest??=request('/public/charts.json').then(async r=>{
+    if(!r.ok)throw Error('Missing public history');
+    const charts=await r.json();
+    if(charts.date!==data.date||charts.source!==data.source)throw Error('Different public sessions');
+    return charts;
+  }).catch(e=>{chartRequest=null;throw e;});
+}
+let priceTail;
+async function loadPrices(code){
+  if(!/^[0-9A-Z]{6}$/.test(code)||!data.stocks[code])return Response.json({bars:[]});
+  const snapshot=await request('/public/prices/'+code+'.json');
+  const rows=snapshot.ok?(await snapshot.json()).filter(row=>row[0]<=data.date):[];
+  if(!rows.length||rows.at(-1)[0]<data.date){
+    const charts=await loadCharts();
+    if(charts.priceTail&&!priceTail){
+      const bytes=Uint8Array.from(atob(charts.priceTail),c=>c.charCodeAt(0));
+      priceTail=await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'))).json();
+    }
+    const end=rows.at(-1)?.[0]||'';
+    rows.push(...(priceTail?.[code]||[]).filter(row=>row[0]>end));
+  }
+  if(rows.at(-1)?.[0]!==data.date)throw Error('Incomplete public history');
+  return Response.json({bars:adjustedBars(rows.slice(-1500))});
+}
 function company(ticker,sectorId){
   const s=data.stocks[ticker],close=s.closes.at(-1);
   const meta=catalog[sectorId].companies.find(c=>c.ticker===ticker);
@@ -59,7 +66,20 @@ const ready=request('/public/market.json').then(r=>r.json()).then(snapshot=>{
   }
   stocks=[...unique.values()];
   window.InvestingMapMarketRs=data.marketRs;
-  $('quotes-asof').textContent=data.date+' 종가 · 공공데이터';
+  const syncCopy=()=>{
+    const en=!ko();
+    $('quotes-asof').textContent=data.date+(en?' close · Public data':' 종가 · 공공데이터');
+    document.querySelector('.header-actions [data-login]').textContent=en?'Sign in':'로그인';
+    const note=$('public-source');
+    if(!note.dataset.ko)note.dataset.ko=note.innerHTML;
+    note.innerHTML=en?'Source · Financial Services Commission <a href="https://www.data.go.kr/data/15094808/openapi.do">Stock prices</a> and <a href="https://www.data.go.kr/data/15094807/openapi.do">indices</a> (KRX) · KOGL Type 1 · Processed by Investing Map':note.dataset.ko;
+    if(data.fx?.source==='ECB'&&en)note.append(' · USD conversion via ECB EUR reference rates ('+data.fx.date+')');
+    const chart=document.createElement('a');
+    chart.href='https://www.tradingview.com/';chart.textContent='TradingView Lightweight Charts™';
+    note.append(' · ',chart);
+  };
+  syncCopy();
+  new MutationObserver(syncCopy).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 }).catch(err=>{
   $('quotes-asof').textContent='공개 종가 갱신 대기 중';throw err;
 });
@@ -72,19 +92,20 @@ function publicModel(url){
   const base={weighting:weight,asOf:data.date,tradeDate:data.date,anchorDd:data.date.replaceAll('-',''),regularSession:false};
   const series=values=>values.map((v,i)=>({t:data.sessions.at(i-values.length),v}));
   switch(url.pathname){
+    case '/api/fx':return data.fx||{};
     case '/data/hub_index.json':return hub;
     case '/data/search_index.json':return Object.values(hub.sectors).flatMap(s=>s.companies.map(c=>({t:c.ticker,k:c.name,e:c.nameEn,m:c.mcapWon,s:c.sectorId})));
     case '/data/hub_sector_returns.json':return base;
-    case '/data/hub_volatility_snapshot.json':return {quotes:Object.fromEntries(data.points.map(p=>[p.code,{mcap:p.cap,rangeVol5:p.range/100}]))};
+    case '/data/hub_volatility_snapshot.json':return {recentDd:base.anchorDd,quotes:Object.fromEntries(data.points.map(p=>[p.code,{mcap:p.cap,rangeVol5:p.range/100}]))};
     case '/api/hub_sector_rankings':return {...base,...mode,sectors:mode.rows.map(r=>({id:r.id,...catalog[r.id].meta}))};
     case '/api/hub_sectors':return {...base,sectors:Object.fromEntries(mode.rows.map(r=>[r.id,{mcapWon:r.cap,listingCount:r.count,
       ...Object.fromEntries([1,5,20,50,120,200].map((p,i)=>['return'+p+'dPct',r.returns[i]]))}]))};
     case '/api/hub_sector_trend':
     case '/api/hub_trend':{
-      const sectors=mode.rows.map(r=>({sector:r.id,name:r.name,series:series(n===1?[100+r.returns[0]]:r.lines[n]||[])}));
-      const indices=Object.entries(data.indices).map(([code,a])=>({code,series:series(a.slice(n===1?-1:-n-1).map(v=>100*v/a.at(-n-1)))}));
+      const sectors=mode.rows.map(r=>({sector:r.id,name:r.name,nameEn:catalog[r.id].meta.shortEn||catalog[r.id].meta.en,series:series(n===1?[100,100+r.returns[0]]:r.lines[n]||[])}));
+      const indices=Object.entries(data.indices).map(([code,a])=>({code,series:series(a.slice(-n-1).map(v=>100*v/a.at(-n-1)))}));
       const trends=Object.fromEntries(sectors.map(s=>[s.sector,s.series.map(p=>({...p,v:p.v-100}))]));
-      return {...base,horizon:n+'d',sectors,indices,trends};
+      return {...base,closingOnly:true,horizon:n+'d',sectors,indices,trends};
     }
     case '/api/hub_rs_top10':return {...base,top10:top('rs')};
     case '/api/hub_movers':return {...base,mcapTop10:top('mcapWon'),gainers1dTop10:top('chg1dPct'),gainers5dTop10:top('ret5dPct'),
@@ -99,5 +120,6 @@ async function publicData(path){
   const graph=url.pathname.match(/^\/(?:data\/netmap|public\/network)\/(\w+)\.json$/);
   if(graph)return request('/public/network/'+graph[1]+'.json');
   await ready;
+  if(url.pathname==='/api/ticker_ohlc')return loadPrices(url.searchParams.get('code'));
   return Response.json(publicModel(url));
 }

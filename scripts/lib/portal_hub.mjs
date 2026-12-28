@@ -20,7 +20,7 @@ export function stockDay(rows,date) {
     if(!/^[0-9A-Z]{6}$/.test(code)||day.has(code)) throw Error('Invalid stock code');
     if(!(close>0&&shares>0&&cap>0)) continue;
     if(!Number.isSafeInteger(cap)||cap!==close*shares) throw Error('Market cap mismatch');
-    day.set(code,{market:r.mrktCtg,open:num(r.mkp),close,high,low,cap,shares,turnover,prev:close-vs,name:String(r.itmsNm)});
+    day.set(code,{market:r.mrktCtg,volume:num(r.trqu),open:num(r.mkp),close,high,low,cap,shares,turnover,prev:close-vs,name:String(r.itmsNm)});
   }
   return day;
 }

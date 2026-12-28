@@ -1,6 +1,6 @@
   const extraTabs=[[6,'모멘텀','momentum'],[7,'밸류에이션','valuation'],[8,'네트워크맵','netmap'],
     [9,'변동성 캔들','volatility-candles'],[10,'변동성 분포','volatility'],[11,'퍼포먼스 캘린더','perfcalendar'],[12,'거래대금','supply-matrix']];
-  let chartRequest;
+
   function calendarAdapter(calendar,companies){
     function line(year,ticker){
       const {rows,dates}=calendar[year],r=rows[ticker];
@@ -25,36 +25,26 @@
       }
     };
   }
-  async function historical(key,opts,url){
+  async function historical(key,opts){
     const status=$('tab-'+key);
     let message=status.querySelector('.chart-status');
     if(!message){message=document.createElement('p');message.className='chart-status';status.prepend(message);}
-    message.textContent='공개 시세를 불러오는 중입니다.';
+    message.textContent=lang==='en'?'Loading public charts…':'공개 시세를 불러오는 중입니다.';
     try{
-      chartRequest??=fetch('/public/charts.json',{credentials:'omit',redirect:'error'}).then(async r=>{
-        if(!r.ok)throw Error();
-        const charts=await r.json();
-        if(charts.date!==data.date||charts.source!==data.source)throw Error();
-        return charts;
-      });
-      const charts=await chartRequest;
-      if(!status.classList.contains('active'))return;
+      const charts=await loadCharts();
+      if(!status.classList.contains('active')||lang!==opts.lang)return;
       if(key==='volatility-candles'){
-        const graph=await fetch(url,{credentials:'omit',redirect:'error'}).then(r=>r.json()).catch(()=>null);
-        if(!status.classList.contains('active'))return;
-        const chains=new Map(graph?.nodes.map(n=>[n.ticker,graph.chains[n.chain]])||[]);
-        for(const c of opts.companies)c.chain=c.chain||chains.get(c.ticker)||'기타';
         window.InvestingMapVolatilityCandles.render({...opts,publicBars:charts.candles});
       }else if(key==='volatility'){
         window.InvestingMapVolatility.render({...opts,publicSnapshot:{quotes:charts.quotes,recentDd:data.date.replaceAll('-','')}});
       }else{
-        window.InvestingMapPerfCalendar.render({...opts,sectorId:sector,publicYear:Number(data.date.slice(0,4)),labels:{subtitle:'전년 말 종가 = 100 · 신규 상장 종목은 첫 거래일 기준'},
+        window.InvestingMapPerfCalendar.render({...opts,sectorId:sector,publicYear:Number(data.date.slice(0,4)),labels:{subtitle:lang==='en'?'Previous year-end close = 100. New listings start at their first close.':'전년 말 종가 = 100 · 신규 상장 종목은 첫 거래일 기준'},
           publicCalendar:calendarAdapter(charts.calendar,opts.companies)});
       }
       message.remove();
     }catch(err){
       chartRequest=null;
-      message.textContent='공개 차트를 불러오지 못했습니다. 잠시 후 탭을 다시 선택해 주세요.';
+      message.textContent=lang==='en'?'Unable to load charts. Please retry.':'공개 차트를 불러오지 못했습니다. 잠시 후 탭을 다시 선택해 주세요.';
       console.warn('공개 차트',err);
     }
   }
@@ -62,7 +52,8 @@
     const key=extraTabs[view-6][2];
     const container=key==='volatility-candles'?$('mm-volatility'):$(key+'-root');
     const onSelect=c=>detail(c.ticker);
-    const opts={container,publicOnly:true,companies,lang,legend:$(key+'-legend'),onSelect};
+    const localized=lang==='en'&&view!==12?companies.map(c=>({...c,chain:chainName(c.chain)})):companies;
+    const opts={container,publicOnly:true,companies:localized,lang,legend:$(key+'-legend'),onSelect};
     const url='/public/network/'+document.body.dataset.network+'.json';
     const market=data.marketRs||{};
     window.InvestingMapMarketRs=market;
@@ -75,47 +66,76 @@
       }
       return window.InvestingMapSupplyMatrix.render({...opts,activity,asOf:data.date});
     }
-    if(view>=9)return historical(key,opts,url);
+    if(view>=9)return historical(key,opts);
     if(view===6){
       if(!data.marketRs){container.textContent='공개 고가·저가 갱신 대기 중';return;}
       window.InvestingMapMomentum.render({...opts,indices:{...market,sectors:{[sector]:market.sectors[sector]}}});
     }else if(view===7){
-      fetch(url,{credentials:'omit',redirect:'error'}).then(r=>r.ok?r.json():null).catch(()=>null).then(graph=>{
-        if(view!==7)return;
-        const chains=new Map(graph?.nodes.map(n=>[n.ticker,graph.chains[n.chain]])||[]);
-        for(const c of companies)c.chain=c.chain||chains.get(c.ticker)||'기타';
-        const quotes={};
-        for(const [ticker,s] of Object.entries(data.stocks)){
-          const [fyDate,group,eps,equity]=dart.rows[ticker]||[];
-          const close=s.closes.at(-1);
-          quotes[ticker]={cap:s.cap,fyDate,group,epsFy:eps,
-            perFy:close>0&&eps>0?close/eps:null,
-            pbrFy:s.cap>0&&equity>0?s.cap/equity:null};
-        }
-        $('valuation-hint').textContent=data.date+' 종가 · '+dart.year+' 사업연도 공시 기준';
-        window.InvestingMapValuation.render({...opts,publicSnapshot:{quotes},
-          labels:{legend:'크기 = 기본주당이익(미제공 시 최소 크기) · 색상 = 시장 대비 RS · 점선 = 공개 지도 전체 종목의 25·50·75 백분위',
+      $('valuation-hint').textContent=lang==='en'?data.date+' close · FY '+dart.year:data.date+' 종가 · '+dart.year+' 사업연도 공시 기준';
+      window.InvestingMapValuation.render({...opts,publicSnapshot:{quotes},
+          labels:lang==='en'?{legend:'Size = basic EPS · Color = RS · Lines = public universe quartiles',legendPer:'Log scale',metricPbr:'PBR FY (est.)',naDeficit:'N/A'}:{legend:'크기 = 기본주당이익(미제공 시 최소 크기) · 색상 = 시장 대비 RS · 점선 = 공개 지도 전체 종목의 25·50·75 백분위',
             naDeficit:'N/A',metricPbr:'PBR FY (추정)',legendPer:'가로축 = 선택한 지표 · 로그 눈금'}});
-      });
     }else{
       window.InvestingMapNetmap.render({...opts,dataUrl:url,side:$('netmap-side'),panel:$('netmap-panel'),
-        labels:{title:'네트워크맵',search:'기업 검색',scopeAll:'국내 + 해외',scopeDomestic:'국내만',fit:'화면 맞춤',
-          reset:'초기화',noData:'관계 데이터가 없습니다.',failed:'관계망을 불러오지 못했습니다.',loading:'불러오는 중…',
-          source:'출처',guideDomestic:'● 국내 · 크기는 시총, 색은 시장 대비 RS',guideGlobal:'■ 해외 · 크기는 연결 수, 색은 국가',
-          footerHint:'기업을 선택하면 관계별 출처를 볼 수 있습니다.',panelFilters:'필터·범례',sectionSearch:'검색',
-          sectionTypes:'관계 유형',sectionScope:'표시 범위',sectionCountries:'국가',sectionGuide:'범례',close:'닫기',
-          asOfLabel:'관계 기준일',nodesLabel:'기업',edgesLabel:'관계',types:{supply:'공급',equity:'지분',partner:'협력',peer:'경쟁',distribution:'유통'}}});
+        labels:networkLabels()});
     }
   }
+  function networkLabels(){
+    const t=translations[sector][lang],labels={};
+    for(const [key,value] of Object.entries(t))if(key.startsWith('netmap'))
+      labels[key[6].toLowerCase()+key.slice(7)]=value;
+    const group=(prefix,keys)=>Object.fromEntries(keys.map(k=>[k,t[prefix+k[0].toUpperCase()+k.slice(1)]]));
+    const countries=['us','tw','jp','cn','eu','other'];
+    return {...labels,asOfLabel:t.netmapAsOf,nodesLabel:t.netmapNodes,edgesLabel:t.netmapEdges,
+      types:group('netmapType',['supply','equity','partner','peer','distribution']),
+      countries:group('netmapCountry',countries),countryNames:group('netmapCountryName',countries)};
+  }
+  const quotes={};
+  function enrich(){
+    for(const [ticker,s] of Object.entries(data.stocks)){
+      const [fyDate,group,eps,equity]=dart.rows[ticker]||[];
+      const close=s.closes.at(-1);
+      quotes[ticker]={cap:s.cap,fyDate,group,epsFy:eps,
+        perFy:close>0&&eps>0?close/eps:null,pbrFy:s.cap>0&&equity>0?s.cap/equity:null};
+    }
+    for(const c of companies){
+      const s=data.stocks[c.ticker],q=quotes[c.ticker];
+      const [hi,lo]=s.range52||(seedRanges.date===data.date&&seedRanges.ranges[c.ticker])||[];
+      const meta=catalog[sector].companies.find(m=>m.ticker===c.ticker);
+      Object.assign(c,{...meta,per:q.perFy,pbr:q.pbrFy,quoteHi52:hi,quoteLo52:lo,
+        quotePosition:hi>lo?Math.min(100,Math.max(0,(c.quoteLast-lo)*100/(hi-lo))):null});
+    }
+  }
+  const chainName=v=>lang==='en'&&v==='기타'?'Other':InvestingMapI18n.chainDisplayLabel(v,translations[sector][lang]);
   let companies=[],view=0,lang=params.get('lang')||localStorage.getItem('im_lang')||'ko';
+  if(!['ko','en'].includes(lang))lang='ko';
   const filters=new Set();
   let marketFilter='',sort='mcapWon',direction=-1;
-  const enTabs=['Heatmap','Momentum','Supply matrix','Volatility candles','Volatility','Performance calendar','Valuation','Network map','Companies & filters'];
+  const enTabs=['🔥 Sector heatmap','📊 Momentum matrix','📊 Supply matrix','🕯️ Volatility candles','📉 Volatility distribution','📅 Performance calendar','⚖️ Valuation','🕸️ Network map','📋 Companies & filters'];
   const buttons=[...document.querySelectorAll('.tab-btn')];
   const koTabs=buttons.map(b=>b.textContent);
+  koTabs[3]='🕯️ 변동성 캔들';
   function labels(){
     document.documentElement.lang=lang;
-    const en=lang==='en';
+    const en=lang==='en',t=translations[sector][lang];
+    document.title=t.title;
+    InvestingMapEditorial.render(lang);
+    window.InvestingMapGeoFooter?.apply(lang);
+    const texts={'momentum-hint':en?'RS × price position · Size = daily turnover · Color = daily change':t.momentumHint,'heatmap-hint':t.heatmapHint,'volatility-hint':t.volatilityHint,
+      'perfcalendar-hint':en?'Previous year-end close = 100':'전년말 종가=100 기준 연중 수익률',
+      'hdr-title':t.title,'hdr-subtitle':t.subtitle,'fl-chain-label':t.flChain,
+      'fl-market-label':t.flMarket,'table-note':t.note,'th-name':t.thName,'th-ticker':t.thTicker,
+      'th-spark':en?'Chart':'차트','th-last':en?'Close':'종가','th-52hi':t.th52High,'th-52lo':t.th52Lo,
+      'th-position':t.thPosition,'th-mcap':en?'Market cap':'시가총액','th-market':t.thMarket,
+      'th-chain':t.thChain,'th-semtype':t.thSemType,'th-products':t.thProducts,'th-partners':t.thPartners,
+      'th-per':'PER FY','th-pbr':en?'PBR FY (est.)':'PBR FY (추정)'};
+    for(const n of [1,20,50,120,200])texts[n===1?'th-chg1d':'th-ret'+n+'d']=n+(en?'D':'일');
+    for(const [id,label] of Object.entries(texts))if($(id)&&label)$(id).textContent=label;
+    $('search-input').placeholder=t.searchPlaceholder;
+    $('result-label').replaceChildren(t.resultLabel,$('show-count'),t.resultUnit);
+    const note=$('valuation-hint').nextElementSibling;
+    if(!note.dataset.ko)note.dataset.ko=note.innerHTML;
+    note.innerHTML=en?'<a href="https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do">FSS OpenDART annual reports</a> · Consolidated first · PER = close / basic EPS · Estimated PBR = common market cap / equity attributable to owners (total equity for separate accounts). Nonpositive or missing denominators are excluded.':note.dataset.ko;
     buttons.forEach((b,i)=>b.textContent=en?enTabs[i]:koTabs[i]);
     $('lang-toggle').textContent=en?'🇰🇷 한국어':'🇺🇸 English';
     $('theme-toggle').textContent=document.documentElement.dataset.theme==='light'?'🌙':'☀️';
@@ -131,7 +151,7 @@
     $(id).replaceChildren(...['',...new Set(values.filter(Boolean))].map(v=>{
       const b=document.createElement('button');
       b.type='button';b.className='filter-chip'+(active(v)?' active':'');
-      b.textContent=v||(lang==='ko'?'전체':'All');
+      b.textContent=(v&&id==='chain-chips'?chainName(v):v)||(lang==='ko'?'전체':'All');
       b.onclick=()=>{change(v);table();};
       return b;
     }));
@@ -142,23 +162,50 @@
     chips('market-chips',companies.map(c=>c.market),v=>v===marketFilter,v=>marketFilter=v);
     const query=$('search-input').value.trim().toLowerCase();
     const rows=companies.filter(c=>(!filters.size||filters.has(c.chain))&&(!marketFilter||c.market===marketFilter)&&
-      [c.name,c.nameEn,c.ticker,c.products].join(' ').toLowerCase().includes(query));
-    rows.sort((a,b)=>direction*String(a[sort]).localeCompare(String(b[sort]),'ko',{numeric:true}));
-    if(typeof rows.find(c=>Number.isFinite(c[sort]))?.[sort]==='number')
-      rows.sort((a,b)=>Number(a[sort]==null)-Number(b[sort]==null)||direction*(a[sort]-b[sort]));
+      [c.name,c.nameEn,c.ticker,c.products,c.productsEn,c.semType,c.semTypeEn,c.chain,chainName(c.chain),c.partners].join(' ').toLowerCase().includes(query));
+    rows.sort((a,b)=>{
+      const x=a[sort],y=b[sort];
+      if(x==null||y==null)return Number(x==null)-Number(y==null);
+      return direction*(typeof x==='number'?x-y:String(x).localeCompare(String(y),lang,{numeric:true}));
+    });
+    for(const th of document.querySelectorAll('th[data-sort]')){
+      const active=th.dataset.sort===sort;
+      th.classList.toggle('sort-asc',active&&direction===1);
+      th.classList.toggle('sort-desc',active&&direction===-1);
+      th.setAttribute('aria-sort',active?(direction>0?'ascending':'descending'):'none');
+    }
     $('show-count').textContent=rows.length;
     $('table-body').replaceChildren(...rows.map(c=>{
       const tr=document.createElement('tr');
       tr.dataset.ticker=c.ticker;
-      tr.onclick=()=>detail(c.ticker);
+      const en=lang==='en',fmt=v=>v==null?'—':v.toLocaleString('en-US',{maximumFractionDigits:2});
+      const safe=v=>{const el=document.createElement('span');el.textContent=v||'';return el.innerHTML;};
       const values=[lang==='en'?c.nameEn:c.name,c.ticker,'',c.quoteLast.toLocaleString(),
         ...[c.chg1dPct,c.ret20dPct,c.ret50dPct,c.ret120dPct,c.ret200dPct].map(pct),
-        '—','—','—',c.rs==null?'—':c.rs.toFixed(1),cap(c.mcapWon),'로그인','로그인',c.market,c.chain,c.semType,c.products,c.partners];
+        fmt(c.quoteHi52),fmt(c.quoteLo52),c.quotePosition==null?'—':c.quotePosition.toFixed(1)+'%',c.rs==null?'—':c.rs.toFixed(1),en?fmt(c.mcapWon/1e9)+'B KRW':cap(c.mcapWon),c.per?.toFixed(2),c.pbr?.toFixed(2),c.market,chainName(c.chain),en?c.semTypeEn||c.semType:c.semType,en?c.productsEn||c.products:c.products,c.partners];
       values.forEach((v,i)=>{
         const td=document.createElement('td');tr.append(td);td.textContent=v||'—';
-        if(i===0||i===1||i===16||i===17){
+        if(i===0){
+          const sub=en?c.name:c.nameEn;
+          td.innerHTML=InvestingMapCrossSector.nameCellHtml(c,safe(v),sub&&sub!==v?'<div class="company-name-sub">'+safe(sub)+'</div>':'',lang);
+        }else if(i===20&&c.tags?.length){
+          const list=document.createElement('div');list.className='partners-list';
+          for(const tag of c.tags.slice(0,6)){
+            const pill=document.createElement('span');pill.className='partner-tag '+tag.region;
+            pill.textContent=en?tag.nameEn||tag.name:tag.name;
+            const label=en?tag.labelEn||tag.label:tag.label||tag.labelEn;
+            if(label)pill.append(' '+label);
+            if(Number.isFinite(tag.weight))pill.append(' · ~'+Math.round(tag.weight*100)+'%');
+            list.append(pill);
+          }
+          if(c.tags.length>6)list.append('+'+(c.tags.length-6));
+          td.replaceChildren(list);
+        }else if(i===19)td.className='products-cell';
+        else if(i===18)td.style.cssText='font-size:12px;color:var(--text-muted)';
+        else if(i===1||i===16||i===17){
           const span=document.createElement('span');span.textContent=td.textContent;
           span.className=({0:'company-name',1:'ticker',16:'market-badge '+c.market.toLowerCase(),17:'chain-tag'})[i];
+          if(i===17&&/^#[0-9a-f]{6}$/i.test(c.color))Object.assign(span.style,{background:c.color+'22',color:c.color,border:'1px solid '+c.color+'55'});
           td.replaceChildren(span);
         }else if(i===2){
           td.className='spark-cell';td.replaceChildren();
@@ -167,12 +214,12 @@
           d3.select(td).append('svg').attr('viewBox','0 0 56 22').attr('width',56).attr('height',22)
             .append('path').attr('d',d3.line().x((_,j)=>j*2.8).y(y)(a)).attr('stroke',a.at(-1)>=a[0]?'#35b779':'#e35b58').attr('fill','none');
         }else if(i===14||i===15){
-          td.className='fin-cell';td.onclick=e=>{e.stopPropagation();login();};
+          td.className='fin-cell';td.title=i===14?'PER FY '+dart.year:(en?'Estimated PBR ':'추정 PBR ')+dart.year;
         }else if(i===13)td.className='mcap-cell';
         else if(i<13){
           td.className='quote-cell';
           if(i>=4&&i<=8)td.style.color=parseFloat(v)>0?'#35b779':parseFloat(v)<0?'#e35b58':'';
-          if(i>=9&&i<=11)td.title='공개 52주 고가·저가 이력 부족';
+          if(i>=9&&i<=11&&v==='—')td.title=en?'Insufficient price history':'공개 52주 고가·저가 이력 부족';
         }
       });
       return tr;
@@ -189,16 +236,17 @@
     InvestingMapTabState.onTabChange(key);
     if(key==='table')table();
     else if(key==='heatmap')InvestingMapHeatmap.render({container:$('heatmap-root'),legend:$('heatmap-legend'),companies,lang,
-      formatMcap:c=>cap(c.mcapWon),chainLabel:c=>c,onSelect:c=>detail(c.ticker)});
+      formatMcap:c=>lang==='en'?(c.mcapWon/1e9).toFixed(2)+'B KRW':cap(c.mcapWon),chainLabel:chainName,onSelect:c=>detail(c.ticker)});
     else if(view)analysis();
   }
   ready.then(async()=>{
     companies=hub.sectors[sector].companies;
+    enrich();
     if(companies.some(c=>!c.chain)){
       const graph=await fetch('/public/network/'+document.body.dataset.network+'.json').then(r=>r.json()).catch(()=>null);
       for(const c of companies)if(!c.chain)c.chain=graph?.chains[graph.nodes.find(n=>n.ticker===c.ticker)?.chain]||'기타';
     }
-    labels();
+    labels();table();
     $('theme-toggle').onclick=()=>{
       const theme=document.documentElement.dataset.theme==='light'?'dark':'light';
       document.documentElement.dataset.theme=theme;localStorage.setItem('im_theme',theme);
@@ -206,13 +254,13 @@
     };
     $('lang-toggle').onclick=()=>{
       lang=lang==='ko'?'en':'ko';localStorage.setItem('im_lang',lang);
+      const url=new URL(location.href);url.searchParams.set('lang',lang);history.replaceState(null,'',url);
       labels();show(tab);
     };
     $('search-input').oninput=table;
     for(const th of document.querySelectorAll('th[data-sort]'))th.onclick=()=>{
       const key=th.dataset.sort;
-      if(['per','pbr'].includes(key))return login();
-      direction=sort===key?-direction:-1;sort=key;table();
+      direction=sort===key?-direction:1;sort=key;table();
     };
     for(const b of buttons)b.onclick=()=>show(b.id.slice(8));
     InvestingMapTabState.applyInitialTab(show);

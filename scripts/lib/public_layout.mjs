@@ -1,3 +1,5 @@
+import JSON5 from 'json5';
+import {readPriceSeed,adjustedBars,range52} from './public_prices.mjs';
 import fs from 'node:fs';
 import {join} from 'node:path';
 import {parseHTML} from 'linkedom';
@@ -33,6 +35,7 @@ export function layout(source,id='',slug=''){
       if(/^on|^src|^action/i.test(attr.name))e.removeAttribute(attr.name);
     }
   }
+  body.dataset.publicPrices='1';
   body.dataset.sector=id;
   body.dataset.network=slug;
   const actions=body.querySelector('.header-actions');
@@ -40,12 +43,12 @@ export function layout(source,id='',slug=''){
   if(!id)actions.insertAdjacentHTML('afterbegin','<small id="quotes-asof"></small>');
   body.insertAdjacentHTML('beforeend','<p class="public-note">출처 · 금융위원회 <a href="https://www.data.go.kr/data/15094808/openapi.do">주식시세정보</a> 및 <a href="https://www.data.go.kr/data/15094807/openapi.do">지수시세정보</a> (한국거래소 제공) · 공공누리 제1유형 · Investing Map 가공</p>');
   if(id)d.querySelector('#valuation-hint').insertAdjacentHTML('afterend','<p class="public-note">출처 · <a href="https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do">금융감독원 전자공시 사업보고서</a> · 연결 우선, 없으면 별도 · PER = 종가 ÷ 기본주당이익 · 추정 PBR = 보통주 시가총액 ÷ 지배주주 자본(별도는 자본총계) · 주식분할과 우선주 등으로 거래소 수치와 다를 수 있습니다. 분모가 0 이하이거나 자료가 없으면 미표시합니다.</p>');
+  body.querySelector('p.public-note:last-child').id='public-source';
   const title=d.title.replace(/[<>&]/g,'');
   const html=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
   ${styles}<style>.public-note{margin:12px 3%;font-size:13px;color:var(--text-muted,#90a1b4)}.public-note a{color:inherit}
   #quotes-asof{font-size:11px;color:var(--text-muted,#91a4b9)}.header-actions{flex-wrap:wrap}
-  #public-detail{max-width:min(90vw,590px);width:100%;background:var(--surface,#161b22);color:var(--text,#e6edf3);border:1px solid #465465;border-radius:14px;padding:20px}
-  #public-detail::backdrop{background:#0009}#public-detail svg{width:100%;height:auto}#public-detail button{margin:3px;cursor:pointer}</style>
+  </style>
   ${id?'<link rel="stylesheet" href="/js/map_supply_matrix.css">':''}
   <script defer src="/js/d3.v7.min.js"></script><script defer src="/public/layout/${id?'map':'home'}.js"></script>
   </head>${body.outerHTML}</html>`;
@@ -57,22 +60,71 @@ export function buildLayouts(repo,out){
   const write=(name,data)=>fs.writeFileSync(join(out,'public/layout',name),data);
   fs.mkdirSync(join(out,'public/layout'),{recursive:true});
   const sectors=JSON.parse(read('data/hub_index.json')).sectors;
-  const catalog={};
+  const catalog={},translations={};
+  const holdings=new Map(JSON.parse(read('data/holdings_migration.json')).rows.map(({company})=>[company.ticker,company]));
+  const prices=readPriceSeed();
+  fs.mkdirSync(join(out,'public/prices'),{recursive:true});
+  const ranges={};
+  for(const [code,rows] of Object.entries(prices.rows)){
+    if(!/^[A-Z0-9]{6}$/.test(code))throw Error('Invalid public ticker');
+    fs.writeFileSync(join(out,'public/prices',code+'.json'),JSON.stringify(rows));
+    ranges[code]=range52(adjustedBars(rows.slice(-275)),prices.date);
+  }
+  write('lwc.js','/*\n'+read('node_modules/lightweight-charts/LICENSE')+'\n*/\n'+read('node_modules/lightweight-charts/dist/lightweight-charts.standalone.production.js'));
+  const info={};
+  for(const name of ['about','privacy','faq','authors','editorial-policy','disclaimer']){
+    const {document:d}=parseHTML(read(name+'.html'));
+    const script=[...d.querySelectorAll('script')].find(el=>el.textContent.includes('function toggleTheme()'));
+    info[name]=script.textContent;
+    for(const e of d.querySelectorAll('script,iframe,form,object,embed,noscript,link'))e.remove();
+    for(const e of d.querySelectorAll('*'))for(const a of [...e.attributes])if(/^on|^src/i.test(a.name))e.removeAttribute(a.name);
+    d.body.dataset.info=name;
+    d.body.insertAdjacentHTML('beforeend','<script src="/public/layout/info.js"></script>');
+    write('info-'+name+'.txt',d.toString());
+  }
+  write('info.js',read('js/geo_footer.js')+'\n'+Object.entries(info).map(([name,code])=>"if(document.body.dataset.info==='"+name+"'){(function(){\n"+code+"\ndocument.getElementById('theme-toggle').onclick=toggleTheme;document.getElementById('lang-toggle').onclick=toggleLang;})();}").join('\n'));
   for(const [id,sector] of Object.entries(sectors)){
     const {ko,en,shortKo,shortEn,icon,map}=sector.meta;
     const slug=map.split('/korea_')[1].replace('_map.html','');
-    const shell=layout(read(map),id,slug);
+    const html=read(map);
+    const shell=layout(html,id,slug);
+    const source=slug==='bio'?read('bio/korea_bio_map.inline.js'):html;
+    const literal=name=>JSON5.parse(source.split('const '+name+' = ')[1].split(/;\s*\r?\n/)[0]);
+    const labels=literal('T');
+    translations[id]=labels;
+    const members=literal('koreanCompanies'),colors=literal('CHAIN_COLORS');
+    if(id==='holdings')for(const {ticker} of sector.companies){
+      const profile=holdings.get(ticker);
+      if(profile&&!members.some(c=>c.ticker===ticker)){
+        members.push({...profile,partners:[]});
+        shell.meta[ticker]=[profile.chain,profile.semType,profile.products,''];
+      }
+    }
+    const peers=new Map([...members,...literal('globalCompanies')].map(p=>[p.id,p]));
+    const details=new Map(members.map(({ticker,chain,semTypeEn,productsEn,crossSectors,relations,partners})=>{
+      const tags=(partners||[]).map(ref=>{
+        const key=typeof ref==='string'?ref:ref.id;
+        const peer=peers.get(key);
+        return {name:peer?.name||key,nameEn:peer?.nameEn,region:peer?.region||'kr',
+          label:ref.edgeLabel,labelEn:ref.edgeLabelEn,weight:ref.weight};
+      });
+      return [ticker,{semTypeEn,productsEn,tags,color:colors[chain],
+        crossSectors:crossSectors?.map(({sectorId,labelKo,labelEn,shortKo,shortEn,map})=>({sectorId,labelKo,labelEn,shortKo,shortEn,map})),
+        relations:relations?.map(({relationId,type,label,chip,chipEn,ticker,name,nameEn,sector,map})=>
+          ({relationId,type,label,chip,chipEn,ticker,name,nameEn,sector,map}))}];
+    }));
     write(slug+'.txt',shell.html);
-    catalog[id]={meta:{ko,en,shortKo,shortEn,icon,map},companies:sector.companies.map(({ticker,nameEn})=>({ticker,nameEn,info:shell.meta[ticker]}))};
+    catalog[id]={meta:{ko,en,shortKo,shortEn,icon,map},companies:sector.companies.map(({ticker,nameEn})=>({ticker,nameEn,info:shell.meta[ticker],...details.get(ticker)}))};
   }
   const dart=JSON.parse(read('scripts/lib/public_dart.json'));
   const index=read('index.html');
   write('home.txt',layout(index).html);
   const labels=[...parseHTML(index).document.querySelectorAll("script")].find(s=>s.textContent.includes('function applyLang()')).textContent;
   // Scope the shared renderers' data requests and session caches to public inputs only.
-  const shared=['map_tab_state','map_tab_search','desktop_sidebar_nav','global_bottom_nav','global_search'];
+  const shared=['candle_modal','geo_footer','map_tab_state','map_tab_search','desktop_sidebar_nav','global_bottom_nav','global_search'];
   const bundle=(names,tail)=>`(function(){
     const catalog=${JSON.stringify(catalog)};
+    ${adjustedBars.toString()}
     ${read('js/public_portal.js')}
     (function(fetch,sessionStorage){
       ${names.map(name=>read('js/'+name+'.js')).join('\n;\n')}
@@ -82,5 +134,5 @@ export function buildLayouts(repo,out){
   write('home.js',bundle(['sector_weighting','hub_dashboard','hub_range_scatter','hub_trend_chart','hub_sector_rankings','im_collapsible',...shared],
     labels.replace("imInitialLang('en')","imInitialLang('ko')")+
     "\ndocument.getElementById('theme-toggle').onclick=toggleTheme;document.getElementById('lang-toggle').onclick=toggleLang;"));
-  write('map.js',bundle([...shared,'sector_nav','map_mobile_table','map_mobile_ux','map_heatmap','turnover_radius','rs_color_scale','map_momentum','map_supply_matrix','map_volatility_candles','map_volatility','map_perfcalendar_years','map_perfcalendar','map_valuation','map_netmap'], 'const dart='+JSON.stringify(dart)+';\n'+read('js/public_industry.js')));
+  write('map.js',bundle([...shared,'sector_editorial_data','map_editorial','map_i18n','map_cross_sector','map_filter_ux','sector_nav','map_mobile_table','map_mobile_ux','map_heatmap','turnover_radius','rs_color_scale','map_momentum','map_supply_matrix','map_volatility_candles','map_volatility','map_perfcalendar_years','map_perfcalendar','map_valuation','map_netmap'], 'const translations='+JSON.stringify(translations)+',seedRanges='+JSON.stringify({date:prices.date,ranges})+',dart='+JSON.stringify(dart)+';\n'+read('js/public_industry.js')));
 }

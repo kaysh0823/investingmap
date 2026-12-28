@@ -1,3 +1,5 @@
+import {adjustedBars,range52,extendPrices,readPriceSeed} from './lib/public_prices.mjs';
+import {gunzipSync} from 'node:zlib';
 import {calendarYear,publicCharts} from './lib/portal_charts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -178,4 +180,53 @@ test('portal history uses trading-day bases, latest share basis and no private c
   const missing=publicCharts(data,indices,days,result.calendar);
   assert.equal(missing.quotes['005930'],undefined);
   assert.equal(missing.candles['005930'].at(-2).l,null);
+});
+
+test('public candles adjust the older OHLC without inventing a traded price or changing volume',()=>{
+  const bars=adjustedBars([
+    ['2024-01-01',500,600,400,500,10,500],
+    ['2026-01-02',90,110,80,100,42,500],
+    ['2026-01-05',50,56,45,55,30,50],
+    ['2026-01-06',0,0,0,55,0,55],
+  ]);
+  assert.deepEqual(bars[1],{t:'2026-01-02',o:45,h:55,l:40,c:50,v:42});
+  assert.equal(bars[3].h,null);
+  assert.deepEqual(range52(bars,'2026-01-06'),[56,40]);
+  assert.equal(range52([bars[3]],'2026-01-06'),null);
+});
+test('daily refresh appends and replaces sessions, preserving history beyond the 51 recent days',()=>{
+  const code='005930',seed={date:'2026-01-01',rows:{[code]:[['2026-01-01',99,101,96,100,90,99]]}};
+  const data={date:'2026-03-01',stocks:{[code]:{}}};
+  const indices=Array.from({length:60},(_,i)=>({date:new Date(Date.UTC(2026,0,i+1)).toISOString().slice(0,10).replaceAll('-','')}));
+  const days=indices.map(()=>new Map([[code,{open:100,high:110,low:98,close:100,prev:100,volume:91}]]));
+  const prior={date:'2026-01-20',priceTail:extendPrices(seed,data,indices.slice(0,20),days)};
+  const decode=s=>JSON.parse(gunzipSync(Buffer.from(s,'base64')))[code];
+  const tail=extendPrices(seed,data,indices,days,prior);
+  assert.equal(decode(tail).length,59);
+  assert.deepEqual(data.stocks[code].range52,[110,96]);
+  days.at(-1).get(code).volume=92;
+  const revised=decode(extendPrices(seed,data,indices,days,{date:data.date,priceTail:tail}));
+  assert.equal(revised.length,59);
+  assert.equal(revised.at(-1)[5],92);
+  assert.throws(()=>extendPrices(seed,data,indices,days),/newer seed/);
+});
+test('seed contains public numerical bars and no private payload fields',()=>{
+  const {rows,date}=readPriceSeed();
+  assert.ok(Object.keys(rows).length>=600);
+  assert.ok(rows['005930'].length>=1250);
+  for(const [ticker,series] of Object.entries(rows)){
+    assert.match(ticker,/^[A-Z0-9]{6}$/);
+    assert.ok(series.every(([day,...values],i)=>day<=date&&(!i||day>series[i-1][0])&&
+      values.length===6&&values.every(Number.isFinite)&&values[3]>0&&values[4]>=0));
+  }
+});
+test('public price and information paths are narrow and keep financial APIs private',async()=>{
+  const env={ASSETS:{fetch:async r=>new Response(new URL(r.url).pathname,{headers:{'content-type':r.url.endsWith('.json')?'application/json':'text/plain'}})}};
+  const visit=path=>onRequest({request:new Request('https://example.org'+path),env});
+  for(const name of ['privacy','editorial-policy','faq','about','authors','disclaimer']){
+    for(const ext of ['','.html'])assert.equal(await (await visit('/'+name+ext)).text(),'/public/layout/info-'+name+'.txt');
+  }
+  assert.equal((await visit('/public/prices/0061P0.json')).status,200);
+  for(const path of ['/public/prices/all.json','/public/prices/005930.json.txt','/public/layout/home.txt','/api/ticker_ohlc','/api/fx','/about/private'])
+    assert.equal((await visit(path)).status,401);
 });

@@ -69,7 +69,7 @@ export async function onRequest({request,env,next}) {
       headers:{...headers,'Content-Type':'application/json; charset=utf-8'},
     });
   }
-  if (read && publicNetworks.has(path)) {
+  if (read && (publicNetworks.has(path) || /^\/public\/prices\/[A-Z0-9]{6}\.json$/.test(path))) {
     const asset=await env.ASSETS.fetch(new Request(url.origin+path,{method:request.method}));
     if(!asset.ok||!asset.headers.get('content-type')?.includes('application/json'))return reject(404);
     return new Response(asset.body,{headers:{...headers,'Content-Type':'application/json'}});
@@ -98,9 +98,10 @@ export async function onRequest({request,env,next}) {
     return redirect(target,expiry+'.'+await signature(env.SITE_PASSWORD,url.host,expiry));
   }
   if (!automation && !await signedIn(request,env.SITE_PASSWORD,url.host)) {
+    const info=path.match(/^\/(about|faq|privacy|disclaimer|authors|editorial-policy)(?:\.html)?$/);
     const home=['/','/index','/index.html'].includes(path);
-    if(!read||(!home&&destination(path)==='/'))return reject(401);
-    const name=home?'home':path.split('/korea_')[1].replace(/_map(?:\.html)?$/,'');
+    if(!read||(!home&&!info&&destination(path)==='/'))return reject(401);
+    const name=info?'info-'+info[1]:home?'home':path.split('/korea_')[1].replace(/_map(?:\.html)?$/,'');
     const asset=await env.ASSETS.fetch(new Request(url.origin+'/public/layout/'+name+'.txt',{method:request.method}));
     if(!asset.ok||!asset.headers.get('content-type')?.includes('text/plain'))return reject(503);
     return new Response(asset.body,{headers:{...headers,'Content-Type':'text/html; charset=utf-8',

@@ -803,7 +803,7 @@
   }
 
   function metricButtonLabel(m, labels) {
-    if (m === 'cap') return '시가총액(억원)';
+    if (m === 'cap') return lastOpts?.lang==='en'?'Market cap (KRW 100M)':'시가총액(억원)';
     if (m === 'perTtm') return labels.metricPerTtm;
     if (m === 'perFtm') return labels.metricPerFtm;
     if (m === 'perFy') return labels.metricPerFy;
@@ -1743,15 +1743,16 @@
     var el = ensureTip();
     var q = d.q || {};
     if (state.metric === 'cap') {
-      el.textContent = d.name+' · '+d.chain+' · 시총 '+Math.round(d.value).toLocaleString()+'억원 · RS '+(d.rs ?? '—');
+      el.textContent = d.name+' · '+d.chain+' · '+Math.round(d.value).toLocaleString()+(lastOpts?.lang==='en'?' × KRW 100M · RS ':'억원 · RS ')+(d.rs ?? '—');
       el.style.display='block';
       moveTip(ev);
       return;
     }
     if (lastOpts?.publicSnapshot) {
       const ratio = v => v > 0 ? v.toFixed(2)+'×' : '—';
-      el.textContent = d.name+' · '+d.chain+' · '+(q.fyDate ? q.fyDate+(q.group?' 연결':' 별도'):'공시 없음')+
-        ' · PER FY '+ratio(q.perFy)+' · 추정 PBR '+ratio(q.pbrFy)+' · RS '+(d.rs ?? '—');
+      const en=lastOpts.lang==='en';
+      el.textContent = d.name+' · '+d.chain+' · '+(en?(q.fyDate?q.fyDate+(q.group?' consolidated':' separate'):'No filing'):(q.fyDate ? q.fyDate+(q.group?' 연결':' 별도'):'공시 없음'))+
+        ' · PER FY '+ratio(q.perFy)+(en?' · Est. PBR ':' · 추정 PBR ')+ratio(q.pbrFy)+' · RS '+(d.rs ?? '—');
       el.style.display='block';
       moveTip(ev);
       return;
