@@ -1,3 +1,4 @@
+import {report} from './lib/kis_report.mjs';
 import { vault } from './lib/kis_vault.mjs';
 import { archivePath, chartsPath, portalPath, files, privateAsset, publish } from './lib/private_assets.mjs';
 import { publicHub, destination, publicScripts, publicNetworks } from './lib/public_hub.mjs';
@@ -96,6 +97,7 @@ export async function onRequest({request,env,next}) {
     if (read && destination(path)!=='/') return hub(destination(path),false,true);
     return reject(401);
   }
+  if(path==='/kis-report')return report(request,env.PRIVATE_DB,automation,headers);
   const clean = new Request(request);
   for (const key of ['Authorization','Cookie','X-Site-Check']) clean.headers.delete(key);
   const response = files.has(path) ? await privateAsset(env,clean) : await next(clean);
