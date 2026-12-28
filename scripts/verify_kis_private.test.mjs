@@ -111,3 +111,29 @@ test('verified KIS auction remains a regular price even when collected after clo
   quotes['005930'].krxCloseToday=101;
   assert.equal(build().regular_session,false);
 });
+
+test('valuation reprices stored closes without KIS credentials', async t => {
+  const oldEnv=process.env, oldArgs=process.argv;
+  t.after(()=>{ process.env=oldEnv; process.argv=oldArgs; });
+  process.env={SUPABASE_URL:'https://db.invalid',SUPABASE_SERVICE_ROLE_KEY:'test'};
+  process.argv=['node','sync_kis_private.mjs','valuation','--from-refs'];
+  let written=0;
+  t.mock.method(globalThis,'fetch',async (url,opts)=>{
+    const u=new URL(url);
+    assert.equal(u.hostname,'db.invalid');
+    if(opts.method==='POST'){
+      const rows=JSON.parse(opts.body);
+      assert.equal(rows[0].per,10);
+      written+=rows.length;
+      return Response.json([]);
+    }
+    if(u.searchParams.has('ticker'))return Response.json([{trade_date:'2020-01-01'}]);
+    const offset=Number(u.searchParams.get('offset'));
+    if(offset>=2000||u.searchParams.has('select'))return Response.json([]);
+    return Response.json(Array.from({length:1000},(_,i)=>({
+      ticker:String(offset+i),close:100,eps:10,source:'mdcstat',trade_date:'2020-01-01'
+    })));
+  });
+  await import('./sync_kis_private.mjs');
+  assert.equal(written,2000);
+});
