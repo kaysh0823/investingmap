@@ -252,9 +252,12 @@ var lastOpts = null;
       });
     } else restoreCandleCache();
     var en = opts.lang === 'en';
+    var translation = en && !opts.publicOnly && typeof T !== 'undefined' ? T.en : null;
     var companies = [], seen = new Set();
     (opts.companies || []).forEach(function (c) {
-      if (c.ticker && !seen.has(c.ticker)) { seen.add(c.ticker); companies.push(c); }
+      if (c.ticker && !seen.has(c.ticker)) { seen.add(c.ticker);
+        const label = translation && global.InvestingMapI18n?.chainDisplayLabel(c.chain,translation);
+        companies.push(label ? {...c,chain:label} : c); }
     });
     companies.sort(function (a, b) { return String(a.chain || '기타').localeCompare(String(b.chain || '기타'), 'ko'); });
     panel.replaceChildren();

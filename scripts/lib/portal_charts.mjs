@@ -59,5 +59,9 @@ export function publicCharts(data,indices,days,history){
       highs:bars.map(b=>b.h),lows:bars.map(b=>b.l),closes:bars.map(b=>b.c)});
     if(quote)quotes[code]=quote;
   }
-  return {source:data.source,date:data.date,calendar,candles,quotes};
+  const shares=Object.fromEntries(codes.map(code=>{
+    const stock=data.stocks[code], close=stock.closes?.at(-1);
+    return [code,close>0 && stock.cap>0 ? stock.cap/close : null];
+  }));
+  return {source:data.source,date:data.date,calendar,candles,quotes,shares};
 }

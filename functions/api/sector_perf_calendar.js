@@ -1,3 +1,4 @@
+import {calendarVersion} from '../lib/calendar_basis.mjs';
 /**
  * Cloudflare Pages Function: GET /api/sector_perf_calendar?sector={sid}&year={YYYY}
  * Sector member YTD lines (prior year-end = 100) + equal-weight avg + KOSPI/KOSDAQ.
@@ -75,7 +76,8 @@ export async function onRequest(context) {
   }
 
   const peek = await peekReturnsDataVersion(env, request);
-  const path = cachePath(sector, year, peek.dataVersion);
+  const version = await calendarVersion(env);
+  const path = cachePath(sector, year, peek.dataVersion) + '/' + version;
   const isCurrentYear = year >= currentKstYear();
 
   if (!nocache) {
@@ -116,7 +118,7 @@ export async function onRequest(context) {
       );
     }
 
-    const payload = await buildSectorPerfCalendarFromEnv(hubIndex, env, sector, year, request);
+    const payload = await buildSectorPerfCalendarFromEnv(hubIndex, env, sector, year, request, version);
     const dataVersion = payload.dataVersion || peek.dataVersion;
 
     if (isCurrentYear) {
@@ -133,7 +135,7 @@ export async function onRequest(context) {
         },
       });
       if (!nocache && response.status === 200 && (payload.members?.length || payload.sectorAvg?.length)) {
-        putHubCache(context, cachePath(sector, year, dataVersion), url.origin, response);
+        putHubCache(context, cachePath(sector, year, dataVersion) + '/' + version, url.origin, response);
       }
       return response;
     }
