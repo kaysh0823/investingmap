@@ -3,7 +3,7 @@ import { kstYmdDash, kstDateParts } from '../functions/lib/krx_session.mjs';
 import { client, database, flowRows, number } from './lib/kis_market.mjs';
 
 const mode=process.argv[2];
-const db=database(process.env),api=client(process.env);
+const db=database(process.env);
 const today=kstYmdDash();
 // A delayed closing job may run after midnight. Use the guarded history tip.
 let valuationDay=today;
@@ -53,6 +53,7 @@ if(mode==='valuation'){
   await db.put('stock_valuation_daily',rows.filter(x=>!locked.has(x.ticker)));
   console.log('Repriced FY rows',rows.length);
 }else if(mode==='flow'||mode==='foreign'){
+  const api=client(process.env);
   const rows=[];
   if(mode==='flow'){
     const prior=await db.read('stock_investor_net?trade_date=eq.'+date+'&select=ticker&order=ticker,invst_tp_cd');
