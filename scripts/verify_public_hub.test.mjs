@@ -35,6 +35,11 @@ test('all 29 sectors, four panels, 12 months and both weightings use only portal
   }
   assert.equal(data.universe,tickers.length);
   assert.equal(data.points.length,tickers.length);
+  const sample=data.stocks[tickers[0]];
+  assert.equal(sample.box.high50d,375);
+  assert.ok(Math.abs(sample.box.low50d-324)<1e-6);
+  assert.equal(sample.turnoverWon,200);
+  assert.ok(Number.isFinite(data.marketRs.kospiRs20));
   assert.equal(data.points[0].range,1.6);
   assert.equal(data.points[0].turnover,1000);
   assert.ok(data.points.every(p=>p.name==='공개종목'&&p.cap===37400));
@@ -108,7 +113,7 @@ test('public heatmap opens first and preserves market-cap area across periods',a
   Object.defineProperties(map,{clientWidth:{value:980},clientHeight:{value:480}});
   const data=fixture();
   const script=readFileSync('js/public_portal.js','utf8');
-  runInNewContext(script,{document,matchMedia:()=>({matches:false}),window:{addEventListener(){}},fetch:async()=>({ok:true,json:async()=>data})});
+  runInNewContext(script,{document,URLSearchParams,matchMedia:()=>({matches:false}),window:{addEventListener(){}},fetch:async()=>({ok:true,json:async()=>data})});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(element('views').firstElementChild.textContent,'히트맵');
   assert.equal(map.children.length,29);
@@ -179,7 +184,7 @@ test('all public industry routes select their own membership and keep private ma
     assert.equal(document.querySelector('[name=next]').getAttribute('value'),path+'?tab=heatmap');
     const map=document.getElementById('sector-map');
     Object.defineProperties(map,{clientWidth:{value:980},clientHeight:{value:480}});
-    runInNewContext(script,{document,window:{addEventListener(){}},fetch:async url=>{
+    runInNewContext(script,{document,URLSearchParams,window:{addEventListener(){}},fetch:async url=>{
       assert.equal(url,portalPath);
       return {ok:true,json:async()=>({...data})};
     }});
@@ -191,4 +196,22 @@ test('all public industry routes select their own membership and keep private ma
   assert.equal(seen.size,29);
   assert.equal((await visit('/auto/korea_auto_map.inline.js')).status,401);
   assert.equal((await visit('/api/quotes')).status,401);
+});
+
+test('only reviewed chart assets and projected network routes are public',async()=>{
+  const {publicNetworks,publicScripts,destination}=await import('../functions/lib/public_hub.mjs');
+  assert.equal(publicNetworks.size,29);
+  const env={ASSETS:{fetch:async req=>new Response('ok',{headers:{
+    'content-type':req.url.endsWith('.json')?'application/json':'text/javascript'
+  }})}};
+  const visit=path=>onRequest({request:new Request('https://example.org'+path),env});
+  for(const path of [...publicScripts,...publicNetworks])assert.equal((await visit(path)).status,200,path);
+  for(const path of ['/data/netmap/auto.json','/data/hub_valuation_snapshot.json','/js/live_quotes.js','/public/network/unknown.json']){
+    assert.equal((await visit(path)).status,401,path);
+  }
+  for(const tab of ['valuation','momentum','netmap']){
+    const path='/auto/korea_auto_map?tab='+tab;
+    assert.equal(destination(path),path);
+  }
+  assert.equal(destination('/auto/korea_auto_map?tab=bad'),'/auto/korea_auto_map?tab=heatmap');
 });

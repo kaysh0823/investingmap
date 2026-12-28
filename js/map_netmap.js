@@ -1799,7 +1799,7 @@
     container.appendChild(loading);
 
     var dataP = fetchData(opts.dataUrl);
-    var anchorP = fetchAnchorRs();
+    var anchorP = opts.publicOnly ? Promise.resolve() : fetchAnchorRs();
     Promise.all([dataP, anchorP])
       .then(function (pair) {
         if (seq !== renderSeq) return;

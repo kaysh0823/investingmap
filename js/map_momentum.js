@@ -775,6 +775,7 @@
   function render(opts) {
     opts = opts || {};
     var container = opts.container;
+    if (opts.publicOnly && container && !container.getClientRects().length) return;
     if (!container || typeof d3 === 'undefined') return;
     lastOpts = opts;
     injectStyles();

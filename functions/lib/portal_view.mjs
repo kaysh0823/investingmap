@@ -1,4 +1,25 @@
+export const analysisPanels = `
+<section id="tab-momentum" class="analysis"><div class="momentum-wrap">
+<h2>모멘텀 매트릭스</h2><div id="momentum-root" role="img" aria-label="RS와 주가 위치"></div>
+<div id="momentum-legend"></div></div></section>
+<section id="tab-valuation" class="analysis"><div class="valuation-wrap">
+<h2>밸류에이션 비교</h2><p>공개 종가 기준 시가총액 · PER, PBR, PEG, 배당수익률은 로그인 후 제공</p>
+<div id="valuation-root" role="img" aria-label="밸류체인별 시가총액"></div><div id="valuation-legend"></div></div></section>
+<section id="tab-netmap" class="analysis"><h2>네트워크맵</h2>
+<div class="netmap-shell"><details class="netmap-panel-fold" open><summary class="netmap-panel-summary">필터·범례</summary>
+<aside id="netmap-panel" class="netmap-panel"></aside></details>
+<div class="netmap-stage"><div id="netmap-root" role="img" aria-label="기업 관계망"></div>
+<aside id="netmap-side" hidden></aside><div class="netmap-stage-actions"></div></div></div></section>`;
+
 export const portalStyle = `
+#portal #panels>.analysis{overflow:auto;display:block}
+.analysis h2{margin-bottom:10px}
+.analysis p{font-size:13px;color:#acbed2}
+#momentum-root{height:clamp(420px,58vh,780px);min-width:0}
+#valuation-root{overflow:auto}
+#netmap-root{height:100%}
+@media(min-width:920px){body:not([data-sector=""]) #portal #views{grid-template-columns:repeat(9,1fr)}}
+@media(max-width:919px){body:not([data-sector=""]) #portal #views{grid-template-columns:repeat(3,1fr)}}
 #portal{margin-bottom:32px;min-width:0}
 #portal .bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}
 #portal .bar p{margin:0;font-size:14px}
@@ -150,6 +171,7 @@ export const portalView = `
 <div class="controls" id="highlight"></div><canvas class="plot" id="scatter" aria-label="가로축 5일 고저 변동폭, 세로축 시가총액 로그 눈금"></canvas>
 <output id="point-info"></output><small id="coverage"></small><br><small>최근 5거래일 고저 차이 ÷ 기준 종가 · 시가총액은 로그 눈금 · 수급 정보는 로그인 후 제공</small></section>
 <section id="directory"><div class="bar"><h2>산업별 지도</h2><small>공개 종가 기준 · 실시간 시세와 수급은 로그인 후 제공</small></div><div id="links"></div><div class="pager" id="links-page"></div></section>
+<!-- analysis -->
 </div>
 <footer>출처 · 금융위원회 <a href="https://www.data.go.kr/data/15094808/openapi.do">주식시세정보</a> 및 <a href="https://www.data.go.kr/data/15094807/openapi.do">지수시세정보</a> (한국거래소 제공) · <a href="https://www.kogl.or.kr/info/licenseType1.do">공공누리 제1유형</a> · 저작권 표시·동일조건 변경허락 · Investing Map 가공</footer>
 </div><script defer src="/js/public_portal.js"></script>`;

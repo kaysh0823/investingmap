@@ -50,12 +50,12 @@ async function run(){
   if(live){
     const current=await fetch(host+'/public/market.json',{redirect:'error'});
     if(current.ok){
-      const {date:prev,stocks}=await current.json();
+      const {date:prev,marketRs}=await current.json();
       check(date>=prev,'Older data');
-      if(stocks&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
+      if(marketRs&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
     }
   }
-  // Save only the portal close and reference price needed to link past sessions.
+  // Retain high/low only for the rolling momentum window.
   // The most recent five sessions always come from the API, including high/low/turnover.
   let archive={};
   const archivePath='/_private/portal-history';
@@ -72,8 +72,8 @@ async function run(){
     const recent=i>=indices.length-2;
     const key=indices[i].date;
     const saved=archive[key];
-    if(i<indices.length-5&&saved?.length>=2000){
-      days[i]=new Map(saved.map(([code,close,prev])=>[code,{close,prev}]));
+    if(i<indices.length-5&&saved?.length>=2000&&(i<indices.length-51||saved[0].length>=6)){
+      days[i]=new Map(saved.map(([code,close,prev,high,low,cap])=>[code,{close,prev,high,low,cap}]));
     }else{
       stage="stock "+key;
       days[i]=await readDay(key,i>=indices.length-5);
@@ -92,7 +92,7 @@ async function run(){
   stage='publish';
   check(env.SITE_CHECK_TOKEN,'Missing publish token');
   const history=Object.fromEntries(indices.map(({date},i)=>[date,
-    Array.from(days[i],([code,r])=>[code,r.close,r.prev])]));
+    Array.from(days[i],([code,r])=>i>=indices.length-51?[code,r.close,r.prev,r.high,r.low,r.cap]:[code,r.close,r.prev])]));
   const encoded=gzipSync(JSON.stringify(history)).toString('base64');
   const result=await fetch(host+'/_private/publish',{method:'POST',redirect:'error',
     headers:{'X-Site-Check':env.SITE_CHECK_TOKEN,'Content-Type':'application/json'},

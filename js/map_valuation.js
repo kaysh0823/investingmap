@@ -612,6 +612,10 @@
       return { lo: 0, hi: hiDvd, domain: [0, hiDvd] };
     }
 
+    if (metric === 'cap' && vals.length) {
+      var bounds=[vals[0] / 1.2, vals[vals.length-1] * 1.2];
+      return {lo:bounds[0],hi:bounds[1],domain:bounds};
+    }
     var isPbr = metric === 'pbr';
     var isPeg = metric === 'peg';
     var loBound = isPeg ? [0.01, 0.5] : isPbr ? [0.1, 2] : [0.3, 5];
@@ -692,6 +696,7 @@
   }
 
   function resolveDisplay(q, company, metric, liveSession) {
+    if (metric === 'cap') return {value:q.cap / 1e8};
     q = q || {};
     var last =
       company && typeof company.last === 'number' && company.last > 0
@@ -765,6 +770,7 @@
   }
 
   function marketMetricValue(q, metric) {
+    if (metric === 'cap') return q.cap / 1e8;
     if (!q) return null;
     if (metric === 'perFtm' || metric === 'peg') return null;
     if (metric === 'perTtm' || metric === 'perFy') {
@@ -797,6 +803,7 @@
   }
 
   function metricButtonLabel(m, labels) {
+    if (m === 'cap') return '시가총액(억원)';
     if (m === 'perTtm') return labels.metricPerTtm;
     if (m === 'perFtm') return labels.metricPerFtm;
     if (m === 'perFy') return labels.metricPerFy;
@@ -831,7 +838,7 @@
   }
 
   function setState(patch) {
-    if (patch && patch.metric != null) {
+    if (patch && patch.metric != null && !lastOpts?.publicSnapshot) {
       state.metric = normalizeMetric(patch.metric);
       persistMetric();
     }
@@ -892,7 +899,7 @@
 
     addSegRow(
       labels.groupMetric,
-      METRICS.map(function (m) {
+      (opts.publicSnapshot ? ['cap'] : METRICS).map(function (m) {
         return { id: m, label: metricButtonLabel(m, labels) };
       }),
       'metric',
@@ -1093,12 +1100,12 @@
     loading.textContent = labels.loading;
     container.appendChild(loading);
 
-    fetchSnapshot()
+    (opts.publicSnapshot ? Promise.resolve(opts.publicSnapshot) : fetchSnapshot())
       .then(function (snapshot) {
         if (seq !== renderSeq) return;
         container.innerHTML = '';
-        var live = sessionOpenNow();
-        syncBasisBadge(snapshot, labels, live);
+        var live = !opts.publicSnapshot && sessionOpenNow();
+        if (!opts.publicSnapshot) syncBasisBadge(snapshot, labels, live);
         measureContainerWidth(container, 0, function (width) {
           if (seq !== renderSeq) return;
           container.innerHTML = '';
@@ -1396,7 +1403,7 @@
           .attr('y', y0 + 12)
           .attr('fill', 'var(--accent,#58a6ff)')
           .attr('font-size', 10)
-          .text(labels.medianLabel(g.median, metric, nPlot));
+          .text(metric === 'cap' ? '중앙값 '+Math.round(g.median).toLocaleString()+'억 · '+nPlot+'개' : labels.medianLabel(g.median, metric, nPlot));
         if (doTrans) {
           medTxt.transition().duration(TRANS_MS).attr('x', mx + 4);
         }
@@ -1732,6 +1739,12 @@
   function showTip(ev, d, labels, liveSession) {
     var el = ensureTip();
     var q = d.q || {};
+    if (state.metric === 'cap') {
+      el.textContent = d.name+' · '+d.chain+' · 시총 '+Math.round(d.value).toLocaleString()+'억원 · RS '+(d.rs ?? '—');
+      el.style.display='block';
+      moveTip(ev);
+      return;
+    }
     var perTtmShow = d.live
       ? d.value
       : q.perTtm != null && q.perTtm > 0
@@ -1887,7 +1900,8 @@
     opts = opts || {};
     if (!opts.container) return;
     lastOpts = opts;
-    loadMetricOnce();
+    if (opts.publicSnapshot) state.metric = 'cap';
+    else loadMetricOnce();
     injectStyles();
     renderToolbar();
     observeContainer(opts.container);

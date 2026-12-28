@@ -1,6 +1,6 @@
 import { vault } from './lib/kis_vault.mjs';
 import { archivePath, portalPath, files, privateAsset, publish } from './lib/private_assets.mjs';
-import { publicHub, destination } from './lib/public_hub.mjs';
+import { publicHub, destination, publicScripts, publicNetworks } from './lib/public_hub.mjs';
 
 const encoder = new TextEncoder();
 const cookie = '__Host-im_session';
@@ -68,7 +68,12 @@ export async function onRequest({request,env,next}) {
       headers:{...headers,'Content-Type':'application/json; charset=utf-8'},
     });
   }
-  if (read && path==='/js/public_portal.js') {
+  if (read && publicNetworks.has(path)) {
+    const asset=await env.ASSETS.fetch(new Request(url.origin+path,{method:request.method}));
+    if(!asset.ok||!asset.headers.get('content-type')?.includes('application/json'))return reject(404);
+    return new Response(asset.body,{headers:{...headers,'Content-Type':'application/json'}});
+  }
+  if (read && (path==='/js/public_portal.js'||publicScripts.includes(path))) {
     const script=await env.ASSETS.fetch(new Request(url.origin+path,{method:request.method}));
     if (!script.ok||!script.headers.get('content-type')?.includes('javascript')) return reject(404);
     return new Response(script.body,{headers:{...headers,'Content-Type':'text/javascript; charset=utf-8'}});

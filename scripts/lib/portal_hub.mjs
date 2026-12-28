@@ -1,5 +1,5 @@
 import {buildSectorReturnRankings} from '../../functions/lib/sector_trend_core.mjs';
-import {percentileRanks,compositeRs,isOrdinaryShareForRs,periodReturn,RS_PERIODS} from '../../functions/lib/krx_rs.mjs';
+import {buildSectorRs,percentileRanks,compositeRs,isOrdinaryShareForRs,periodReturn,RS_PERIODS} from '../../functions/lib/krx_rs.mjs';
 import {aggregateSectorReturns} from '../../functions/lib/returns_core.mjs';
 
 export const endpoints = {
@@ -20,7 +20,7 @@ export function stockDay(rows,date) {
     if(!/^[0-9A-Z]{6}$/.test(code)||day.has(code)) throw Error('Invalid stock code');
     if(!(close>0&&shares>0&&cap>0)) continue;
     if(!Number.isSafeInteger(cap)||cap!==close*shares) throw Error('Market cap mismatch');
-    day.set(code,{close,high,low,cap,shares,turnover,prev:close-vs,name:String(r.itmsNm)});
+    day.set(code,{market:r.mrktCtg,close,high,low,cap,shares,turnover,prev:close-vs,name:String(r.itmsNm)});
   }
   return day;
 }
@@ -61,12 +61,24 @@ export function chartSnapshot(hub,indices,days) {
     const ret=n=>closes.at(-1-n)>0 ? (bar.close/closes.at(-1-n)-1)*100 : null;
     if(isOrdinaryShareForRs(code,bar.name)){
       for(const [i,{days:n}] of RS_PERIODS.entries()){
-        rs[i].push({code,ret:periodReturn(bar.close,days.at(-1-n)?.get(code)?.close)});
+        rs[i].push({code,ret:periodReturn(bar.close,closes.at(-1-n))});
       }
     }
     if(!members.has(code)) continue;
     quotes[code]={closes,shares:bar.shares,numerator:bar.close};
-    stocks[code]={name:bar.name,cap:bar.cap,closes:closes.map(v=>v==null?null:round(v))};
+    const box={};
+    for(const n of [5,10,20,50]){
+      const window=days.slice(-n).map((day,i)=>{
+        const r=day.get(code),adjusted=closes.at(i-n);
+        if(!(adjusted>0&&r?.low>0&&r.high>=r.low))return null;
+        return [r.low*adjusted/r.close,r.high*adjusted/r.close];
+      });
+      if(window.every(Boolean)){
+        box['low'+n+'d']=Math.min(...window.map(r=>r[0]));
+        box['high'+n+'d']=Math.max(...window.map(r=>r[1]));
+      }
+    }
+    stocks[code]={name:bar.name,market:bar.market,turnoverWon:bar.turnover,box,cap:bar.cap,closes:closes.map(v=>v==null?null:round(v))};
     const five=days.slice(-5).map(d=>d.get(code));
     if(!five.every(r=>r?.low>0&&r.high>=r.low&&r.turnover>=0)||ret(5)==null) continue;
     const adjusted=(r,i)=>closes.at(i-5)/r.close;
@@ -76,11 +88,24 @@ export function chartSnapshot(hub,indices,days) {
       gain:round(ret(5)),turnover:five.reduce((sum,r)=>sum+r.turnover,0)});
   }
   const ranks=rs.map(percentileRanks);
-  for(const p of points){
-    p.rs=compositeRs(Object.fromEntries(RS_PERIODS.map(({key},i)=>[key,ranks[i].get(p.code)])));
+  const scores=code=>Object.fromEntries(RS_PERIODS.map(({key},i)=>[key,ranks[i].get(code)]));
+  for(const [code,stock] of Object.entries(stocks)){
+    const values=scores(code);
+    stock.strength={...values,rs:compositeRs(values)};
+  }
+  for(const p of points)p.rs=stocks[p.code].strength.rs;
+  const pools=Object.fromEntries(RS_PERIODS.map(({key},i)=>[key,rs[i]]));
+  const caps=Object.fromEntries(RS_PERIODS.filter(p=>p.days<=50).map(({key,days:n})=>
+    [key,new Map([...days.at(-1-n)].map(([code,bar])=>[code,bar.cap]))]));
+  const marketRs={sectors:buildSectorRs(hub.sectors,pools,caps)};
+  for(const index of ['KOSPI','KOSDAQ']){
+    const values=scores('__'+index);
+    for(const [key,value] of Object.entries({...values,rs:compositeRs(values)})){
+      marketRs[index.toLowerCase()+'Rs'+key.slice(2)]=value;
+    }
   }
   const refs={tradingDates:dates,recentDd,quotes};
-  const data={source:'data.go.kr/15094808+15094807',date:iso(recentDd),points,stocks,membership,sessions:dates.map(iso),universe:members.size,
+  const data={source:'data.go.kr/15094808+15094807',date:iso(recentDd),marketRs,points,stocks,membership,sessions:dates.map(iso),universe:members.size,
     dates:dates.slice(-201).map(iso),indices:{},modes:{}};
   for(const index of ['KOSPI','KOSDAQ']) data.indices[index]=indices.slice(-201).map(x=>x[index]);
   for(const weight of ['cap','equal']){

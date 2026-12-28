@@ -363,13 +363,55 @@
     const [rows]=page('links',items.length,0);
     $('links').replaceChildren(...items.slice(...rows).map(a=>a.cloneNode(true)));
   }
+  const extraTabs=[[6,'모멘텀','momentum'],[7,'밸류에이션','valuation'],[8,'네트워크맵','netmap']];
+  function analysis(){
+    const key=extraTabs[view-6][2];
+    const container=$(key+'-root');
+    const companies=industry.rows.map(({id,name,returns})=>{
+      const s=data.stocks[id];
+      return {ticker:id,name,chg1dPct:returns[0],quoteLast:s.closes.at(-1),mcapWon:s.cap,
+        turnoverWon:s.turnoverWon,market:s.market,...s.strength,...s.box};
+    });
+    const onSelect=c=>{selected.clear();choose(c.ticker);};
+    const opts={container,publicOnly:true,companies,lang:'ko',legend:$(key+'-legend'),onSelect};
+    const url='/public/network/'+document.body.dataset.network+'.json';
+    const market=data.marketRs||{};
+    window.InvestingMapMarketRs=market;
+    if(!window.d3){container.textContent='차트 라이브러리를 불러오지 못했습니다.';return;}
+    if(view===6){
+      if(!data.marketRs){container.textContent='공개 고가·저가 갱신 대기 중';return;}
+      window.InvestingMapMomentum.render({...opts,indices:{...market,sectors:{[sector]:market.sectors[sector]}}});
+    }else if(view===7){
+      fetch(url,{credentials:'omit',redirect:'error'}).then(r=>r.ok?r.json():null).catch(()=>null).then(graph=>{
+        if(view!==7)return;
+        const chains=new Map(graph?.nodes.map(n=>[n.ticker,graph.chains[n.chain]])||[]);
+        for(const c of companies)c.chain=chains.get(c.ticker)||'기타';
+        window.InvestingMapValuation.render({...opts,publicSnapshot:{quotes:data.stocks},
+          labels:{legend:'색상 = 시장 대비 RS · 점선 = 공개 지도 전체 종목의 25·50·75 백분위',
+            legendPer:'가로축 = 시가총액(억원) · 로그 눈금'}});
+      });
+    }else{
+      window.InvestingMapNetmap.render({...opts,dataUrl:url,side:$('netmap-side'),panel:$('netmap-panel'),
+        labels:{title:'네트워크맵',search:'기업 검색',scopeAll:'국내 + 해외',scopeDomestic:'국내만',fit:'화면 맞춤',
+          reset:'초기화',noData:'관계 데이터가 없습니다.',failed:'관계망을 불러오지 못했습니다.',loading:'불러오는 중…',
+          source:'출처',guideDomestic:'● 국내 · 크기는 시총, 색은 시장 대비 RS',guideGlobal:'■ 해외 · 크기는 연결 수, 색은 국가',
+          footerHint:'기업을 선택하면 관계별 출처를 볼 수 있습니다.',panelFilters:'필터·범례',sectionSearch:'검색',
+          sectionTypes:'관계 유형',sectionScope:'표시 범위',sectionCountries:'국가',sectionGuide:'범례',close:'닫기',
+          asOfLabel:'관계 기준일',nodesLabel:'기업',edgesLabel:'관계',types:{supply:'공급',equity:'지분',partner:'협력',peer:'경쟁',distribution:'유통'}}});
+    }
+  }
   function render(){
     const panels=[...$('panels').children];
     panels.forEach((panel,i)=>{panel.hidden=i!==view;});
+    if(industry){
+      const tab=extraTabs.find(t=>t[0]===view)?.[2]||'heatmap';
+      const next=document.querySelector('#login [name=next]');
+      next.value=next.value.split('?')[0]+'?tab='+tab;
+    }
     $('weights').hidden=!!industry||view>3||!data;
-    controls('views',[[0,'히트맵'],[1,industry?'기업 목록':'퍼포먼스'],[2,'수익률 추이'],[3,'수익률 순위'],[4,'산점도'],[5,'산업 지도']],view,i=>{view=i;render();});
+    controls('views',[[0,'히트맵'],[1,industry?'기업 목록':'퍼포먼스'],[2,'수익률 추이'],[3,'수익률 순위'],[4,'산점도'],[5,'산업 지도'],...(industry?extraTabs:[])],view,i=>{view=i;render();});
     [...$('views').children].forEach((b,i)=>{b.disabled=!data&&i!==5;});
-    [sectorMap,pulse,trend,ranks,scatter,directory][view]();
+    [sectorMap,pulse,trend,ranks,scatter,directory,analysis,analysis,analysis][view]();
   }
 
   async function start(){
@@ -382,6 +424,8 @@
     if(data.source!=='data.go.kr/15094808+15094807') throw Error();
     if(sector){
       industry=stockView();
+      const tab=new URLSearchParams(window.location?.search).get('tab');
+      view=extraTabs.find(t=>t[2]===tab)?.[0]||0;
       const search=document.createElement('input');
       search.id='stock-search';search.type='search';search.placeholder='종목명 또는 코드';
       search.setAttribute('aria-label','기업 목록 검색');
