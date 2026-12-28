@@ -30,7 +30,7 @@ export async function vault(db, req) {
         WHERE next_ms<=? RETURNING next_ms,slow_until`,id,ms+250,ms+250,ms,ms+10000);
       if(!grant)return reply({wait:true});
       const gap=grant.slow_until>ms?400:220;
-      return reply({start:grant.next_ms-gap*5,gap,count:5,server:ms});
+      return reply({start:grant.next_ms-gap*5,gap,count:5,server:Date.now()});
     }
     if(op==='observe'){
       if(now>Date.parse('2026-12-29T16:30:00+09:00')/1000||!/^\d{6,16}-\d{1,4}-\d{1,7}$/.test(batch)||

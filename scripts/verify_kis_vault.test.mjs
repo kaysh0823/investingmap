@@ -46,7 +46,7 @@ test('expired market authorization renews and retries the same read',async t=>{
   t.mock.method(globalThis,'fetch',async(url,opts)=>{
     if(url===endpoint){
       const {invalid,op}=JSON.parse(opts.body);
-      if(op==='pace')return Response.json({start:Date.now(),server:Date.now(),gap:220,count:5});
+      if(op==='pace')return Response.json({start:Date.now()-30000,server:Date.now()-30000,gap:220,count:5});
       seen.push(invalid??0);
       return Response.json({box:c.seal(invalid?'new':'old'),expires,version:invalid?2:1});
     }

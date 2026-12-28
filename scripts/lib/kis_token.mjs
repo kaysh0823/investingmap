@@ -65,7 +65,7 @@ async function issue(env){
 // of sending a burst after a delayed network response or a suspended worker.
 export function sharedPacer(env){
   const {auth}=codec(env);
-  let next=0,left=0,gap=0,last=0,queue=Promise.resolve();
+  let next=0,left=0,gap=0,last=-Infinity,queue=Promise.resolve();
   async function call(op){
     for(let i=0;i<5;i++){
       try{
@@ -85,16 +85,17 @@ export function sharedPacer(env){
       if(!left){
         const grant=await call('pace');
         if(grant.count!==5||![220,400].includes(grant.gap)||!Number.isSafeInteger(grant.start)
-          ||Math.abs(Date.now()-grant.server)>15000)throw Error('Invalid KIS reservation');
-        next=grant.start;gap=grant.gap;left=grant.count;
+          ||!Number.isSafeInteger(grant.server)||Math.abs(grant.start-grant.server)>15000)throw Error('Invalid KIS reservation');
+        // Translate a relative delay, not the broker's wall clock.
+        next=performance.now()+(grant.start-grant.server);gap=grant.gap;left=grant.count;
       }
       while(left){
         const at=next;
         next+=gap;left--;
-        const wait=Math.max(at,last+gap)-Date.now();
+        const wait=Math.max(at,last+gap)-performance.now();
         if(wait>0)await sleep(wait);
-        if(Date.now()-at>80)continue;
-        last=Date.now();
+        if(performance.now()-at>80)continue;
+        last=performance.now();
         return;
       }
     }
