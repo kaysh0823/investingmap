@@ -17,7 +17,7 @@ import {
   RETURN_PERIODS,
   INDEX_RS_CODES,
   compositeRs,
-  percentileRanks,
+  ranksWithComparisons, rsComparisonCodes,
   rsUniverseExclusionReason,
   nameFromKrxRow,
   periodReturn,
@@ -422,18 +422,20 @@ export async function buildRsSnapshotFromHistory(config, opts = {}) {
     + `- tk RS equity~2398`,
   );
 
+  const comparisons = rsComparisonCodes(opts.sectorGroups, opts.listingMeta);
+  const scoreCodes = [...new Set([...ordinaryCodes, ...comparisons])];
   const historyByTicker = await fetchHistoryByTicker(
     config,
-    ordinaryCodes,
+    scoreCodes,
     sinceDash,
     anchorDash,
   );
-  const adjustmentsByTicker = await fetchAdjustmentsByTicker(config, ordinaryCodes);
+  const adjustmentsByTicker = await fetchAdjustmentsByTicker(config, scoreCodes);
   logAdjustmentSamples(historyByTicker, adjustmentsByTicker, datesAsc);
 
   /** @type {Map<string, { raw:(number|null)[], filled:(number|null)[], mcaps:(number|null)[] }>} */
   const seriesByTicker = new Map();
-  for (const code of ordinaryCodes) {
+  for (const code of scoreCodes) {
     const points = historyByTicker.get(code) || [];
     if (!points.length) continue;
     const bars = points.map((p) => ({ t: p.t, c: p.c }));
@@ -474,7 +476,7 @@ export async function buildRsSnapshotFromHistory(config, opts = {}) {
 
   const rankPoolByPeriod = {};
   for (const { key } of RS_PERIODS) {
-    rankPoolByPeriod[key] = returnsByPeriod[key].length;
+    rankPoolByPeriod[key] = returnsByPeriod[key].filter(x => !comparisons.has(x.code)).length;
   }
   console.log(
     `[krx_rs] rank-pool equities by period (pre-index): `
@@ -497,7 +499,8 @@ export async function buildRsSnapshotFromHistory(config, opts = {}) {
 
   const ranksByPeriod = {};
   for (const { key } of RS_PERIODS) {
-    ranksByPeriod[key] = percentileRanks(returnsByPeriod[key]);
+    ranksByPeriod[key] = ranksWithComparisons(returnsByPeriod[key], comparisons);
+    returnsByPeriod[key] = returnsByPeriod[key].filter(x => !comparisons.has(x.code));
   }
 
   const indices = {};

@@ -155,6 +155,30 @@ export function isOrdinaryShareForRs(code, name, row) {
   return rsUniverseExclusionReason(code, name, row) == null;
 }
 
+// Compare mapped depositary receipts and investment companies independently
+// against the ordinary-share benchmark. They do not change any other rank.
+export function rsComparisonCodes(sectors, listingMeta) {
+  const result = new Set();
+  for (const group of Object.values(sectors || {})) {
+    for (const {ticker} of group.companies || []) {
+      const meta = listingMeta?.get(ticker);
+      if (meta?.kind === '보통주' && /^(주식예탁증권|투자회사)$/.test(meta.secu)
+          && isOrdinaryShareForRs(ticker, meta.name)) result.add(ticker);
+    }
+  }
+  return result;
+}
+
+export function ranksWithComparisons(items, comparisons) {
+  const pool = items.filter(x => !comparisons.has(x.code));
+  const ranks = percentileRanks(pool);
+  if (ranks.size) for (const item of items) {
+    if (!comparisons.has(item.code) || !Number.isFinite(item.ret)) continue;
+    ranks.set(item.code, percentileRanks([...pool, item]).get(item.code));
+  }
+  return ranks;
+}
+
 async function fetchDayMapsWithFallback(authKey, dates, minSize, maxBasDd) {
   const min = minSize || 100;
   for (const basDd of dates) {
@@ -501,7 +525,8 @@ export async function buildRsSnapshotFromKrx(authKey, opts = {}) {
     returnPastDds[field] = snap.basDd;
   }
 
-  const codes = ordinaryCodes;
+  const comparisons = rsComparisonCodes(opts.sectorGroups, opts.listingMeta);
+  const codes = new Set([...ordinaryCodes, ...comparisons]);
 
   const returnsByPeriod = {};
   for (const { key } of RS_PERIODS) {
@@ -521,7 +546,7 @@ export async function buildRsSnapshotFromKrx(authKey, opts = {}) {
 
   const rankPoolByPeriod = {};
   for (const { key } of RS_PERIODS) {
-    rankPoolByPeriod[key] = returnsByPeriod[key].length;
+    rankPoolByPeriod[key] = returnsByPeriod[key].filter(x => !comparisons.has(x.code)).length;
   }
   console.log(
     `[krx_rs] rank-pool equities by period (pre-index): `
@@ -549,7 +574,8 @@ export async function buildRsSnapshotFromKrx(authKey, opts = {}) {
 
   const ranksByPeriod = {};
   for (const { key } of RS_PERIODS) {
-    ranksByPeriod[key] = percentileRanks(returnsByPeriod[key]);
+    ranksByPeriod[key] = ranksWithComparisons(returnsByPeriod[key], comparisons);
+    returnsByPeriod[key] = returnsByPeriod[key].filter(x => !comparisons.has(x.code));
   }
 
   const indices = {};

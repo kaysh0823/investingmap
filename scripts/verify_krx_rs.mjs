@@ -3,16 +3,27 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
-  percentileRanks,
+  percentileRanks, ranksWithComparisons, rsComparisonCodes,
   RS_WEIGHTS,
   compositeRs,
   rsUniverseExclusionReason,
   isOrdinaryShareForRs,
 } from '../functions/lib/krx_rs.mjs';
+import {loadListedShareMeta3557} from '../lib/krx_data_sources.mjs';
 import { ffillLimited } from '../functions/lib/krx_rs_from_history.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
+const listing = loadListedShareMeta3557(path.join(ROOT, 'data'));
+const sectors = JSON.parse(fs.readFileSync(path.join(ROOT, 'data/hub_index.json'))).sectors;
+const comparisons = rsComparisonCodes(sectors, listing);
+const benchmark = [{code:'A',ret:-1},{code:'B',ret:1}];
+const scored = ranksWithComparisons([...benchmark,...[...comparisons].map(code=>({code,ret:0}))],comparisons);
+for (const code of ['950160','950210','094800']) {
+  assert.ok(comparisons.has(code));
+  assert.equal(scored.get(code),percentileRanks([...benchmark,{code,ret:0}]).get(code));
+}
+for (const [code,value] of percentileRanks(benchmark)) assert.equal(scored.get(code),value);
 assert.deepEqual(RS_WEIGHTS, { rs20: 0.1, rs50: 0.2, rs120: 0.3, rs200: 0.4 });
 assert.equal(
   RS_WEIGHTS.rs20 + RS_WEIGHTS.rs50 + RS_WEIGHTS.rs120 + RS_WEIGHTS.rs200,
@@ -113,7 +124,7 @@ assert.ok(histSrc.includes('supabase-history-adj'), 'source tag');
 
 const syncSrc = fs.readFileSync(path.join(ROOT, 'scripts', 'sync_quotes_to_supabase.mjs'), 'utf8');
 assert.ok(
-  syncSrc.includes("universeMode = 'full'") && syncSrc.includes('universe=${universeMode}'),
+  syncSrc.includes("universeMode: 'full'") && syncSrc.includes('universe=full'),
   'session-close history upserts full market for KRX sources',
 );
 

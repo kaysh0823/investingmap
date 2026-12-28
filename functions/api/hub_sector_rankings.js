@@ -1,3 +1,4 @@
+import {rankingBasis, alignRankingHistory} from '../lib/ranking_basis.mjs';
 import { listHubCompanies, loadHubIndexFromRequest } from '../lib/hub_dashboard_core.mjs';
 import { loadReturnSource } from '../lib/hub_returns_source.mjs';
 import { anchoredCachePath, corsHeaders, hubEdgeMaxAge, putHubCache, readHubCache } from '../lib/hub_api_cache.mjs';
@@ -18,7 +19,8 @@ export async function onRequest(context) {
   const weighting = normalizeSectorWeighting(url.searchParams.get('weighting'));
   const now = new Date();
   const phase = pricePhase(now);
-  const path = anchoredCachePath(`/api/hub_sector_rankings/cache/v10/${phase}/${weighting}`, now);
+  const basis = await rankingBasis(env).catch(() => null);
+  const path = anchoredCachePath(`/api/hub_sector_rankings/cache/v11/${encodeURIComponent(basis?.version || "local")}/${phase}/${weighting}`, now);
   const hit = await readHubCache(path, url.origin);
   if (hit) {
     const headers = new Headers(hit.headers);
@@ -41,6 +43,9 @@ export async function onRequest(context) {
     const { refs } = source;
     if (!refs?.quotes) throw new Error('return_refs_unavailable');
     const payload = buildSectorReturnRankings(hubIndex, refs, weighting, source);
+    const liveDate = source.meta?.numeratorMode === 'live'
+      ? String(source.meta.anchorDd).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3') : null;
+    alignRankingHistory(payload, basis, liveDate);
     const response = Response.json(payload, {
       headers: { ...cors, 'Cache-Control': `public, max-age=${phase === 'live' ? 60 : hubEdgeMaxAge(now)}` },
     });

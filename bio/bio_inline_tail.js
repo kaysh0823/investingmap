@@ -209,8 +209,9 @@
       if (window.InvestingMapSectorNav) InvestingMapSectorNav.render(document.body.getAttribute('data-sector') || '', lang);
       document.getElementById('hdr-title').textContent = t.title;
       document.getElementById('hdr-subtitle').textContent = t.subtitle;
-      document.getElementById('badge-total').innerHTML = t.badgeTotal;
-      document.getElementById('badge-market').innerHTML = t.badgeMarket;
+      document.getElementById('badge-total').innerHTML = t.badgeTotal.replace(/<span>\d+<\/span>/, '<span>' + koreanCompanies.length + '</span>');
+      document.getElementById('badge-market').innerHTML = t.badgeMarket.replace(/(KOSPI|KOSDAQ) <span>\d+<\/span>/g,
+        (_, market) => market + ' <span>' + koreanCompanies.filter(c => c.market === market).length + '</span>');
       var edToggleText = document.getElementById('map-editorial-toggle-text');
       var edToggleBtn = document.getElementById('map-editorial-toggle');
       if (edToggleText && edToggleBtn) {
