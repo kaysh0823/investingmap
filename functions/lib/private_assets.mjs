@@ -1,4 +1,5 @@
 export const archivePath='/_private/portal-history';
+export const chartsPath='/public/charts.json';
 export const portalPath='/public/market.json';
 export const files = new Set(['hub_return_refs','hub_rs_snapshot','hub_sector_returns',
   'hub_volatility_snapshot','hub_valuation_snapshot','hub_bb_score','hub_after_hours',
@@ -23,7 +24,12 @@ export async function publish(db, request) {
   const docs = await request.json();
   const statements = [];
   for (const [name, body] of Object.entries(docs)) {
-    if ((!files.has(name) && name!==portalPath && name!==archivePath) || typeof body !== 'string' || !JSON.parse(body)) return new Response(null,{status:400});
+    if ((!files.has(name) && name!==portalPath && name!==chartsPath && name!==archivePath) || typeof body !== 'string' || !JSON.parse(body)) return new Response(null,{status:400});
+    if(name===chartsPath){
+      const data=JSON.parse(body);
+      if(data.source!=='data.go.kr/15094808+15094807'||!data.calendar||!data.candles||!data.quotes)
+        return new Response(null,{status:400});
+    }
     if(name===portalPath){
       const data=JSON.parse(body);
       if(data?.source!=='data.go.kr/15094808+15094807'||!data.modes?.cap||!data.modes?.equal||

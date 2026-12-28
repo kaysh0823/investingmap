@@ -20,13 +20,13 @@ const groups = [
 ];
 const maps = new Map(groups.flatMap(([,items])=>items.map(([id,name])=>
   ['/'+id.split('_')[0]+'/korea_'+id+'_map',name])));
-export const publicScripts=['d3.v7.min','rs_color_scale','turnover_radius','map_tab_search','map_momentum','map_valuation','map_netmap'].map(name=>'/js/'+name+'.js');
+export const publicScripts=['d3.v7.min','rs_color_scale','turnover_radius','map_tab_search','map_momentum','map_valuation','map_netmap','map_volatility_candles','map_volatility','map_perfcalendar_years','map_perfcalendar'].map(name=>'/js/'+name+'.js');
 export const publicNetworks=new Set(groups.flatMap(([,items])=>items.map(([id])=>'/public/network/'+id+'.json')));
 export function destination(value) {
   const path = value?.split('?')[0].replace(/\.html$/, '');
   if(!maps.has(path))return '/';
   const tab=new URLSearchParams(value.split('?')[1]).get('tab');
-  return path+'?tab='+(['momentum','valuation','netmap'].includes(tab)?tab:'heatmap');
+  return path+'?tab='+(['momentum','valuation','netmap','volatility-candles','volatility','perfcalendar'].includes(tab)?tab:'heatmap');
 }
 
 export function publicHub(next='/', error=false, detail=false) {

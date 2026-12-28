@@ -245,7 +245,12 @@ var lastOpts = null;
   function drawVolatilityContent(opts) {
     var panel = document.getElementById('mm-volatility');
     if (!panel) return;
-    restoreCandleCache();
+    if (opts.publicOnly) {
+      volatilityCache = Object.create(null);
+      opts.companies.forEach(function (c) {
+        volatilityCache[c.ticker] = { bars: opts.publicBars[c.ticker] || [] };
+      });
+    } else restoreCandleCache();
     var en = opts.lang === 'en';
     var companies = [], seen = new Set();
     (opts.companies || []).forEach(function (c) {
@@ -273,7 +278,7 @@ var lastOpts = null;
     var rows = companies.map(function (c) {
       var cached = volatilityCache[c.ticker];
       var expired = cached && Date.now() - cached.time > 30000;
-      if (!cached || (!cached.pending && expired && (!cached.retryAfter || Date.now() >= cached.retryAfter))) {
+      if (!opts.publicOnly && (!cached || (!cached.pending && expired && (!cached.retryAfter || Date.now() >= cached.retryAfter)))) {
         volatilityCache[c.ticker] = { bars: cached && cached.bars || [], status: cached && cached.status, pending: true, time: cached && cached.time || 0 };
         volatilityQueue.push(c.ticker);
       }
@@ -286,7 +291,7 @@ var lastOpts = null;
     var missing = rows.filter(function (r) { var cached = volatilityCache[r.company.ticker]; return !r.bar && !cached.pending && !cached.failed; }).length;
     var status = document.createElement('p'); status.style.cssText = 'font-size:11px;color:#94a3b8';
     status.textContent = (en ? 'Available ' : '표시 ') + ready.length + '/' + rows.length + (pending ? (en ? ' · Loading/retrying ' : ' · 불러오는 중·자동 재시도 ') + pending : '') + (failed ? (en ? ' · Connection failed ' : ' · 통신 실패 ') + failed : '') + (missing ? (en ? ' · History/OHLC insufficient ' : ' · 원본 일봉·기간 부족 ') + missing : '') + (previous ? (en ? ' · Showing saved data ' : ' · 이전 조회 데이터 표시 ') + previous : ''); panel.appendChild(status);
-    if (!pending && (rows.length > ready.length || failed)) {
+    if (!opts.publicOnly && !pending && (rows.length > ready.length || failed)) {
       var retry = document.createElement('button'); retry.type = 'button'; retry.className = 'mm-mode-tab'; retry.textContent = en ? 'Retry missing data' : '누락 데이터 다시 불러오기';
       retry.onclick = function () { rows.forEach(function (r) { var cached = volatilityCache[r.company.ticker]; if (!r.bar || cached.failed) volatilityCache[r.company.ticker] = { bars: cached.bars || [], time: 0 }; }); drawVolatility(lastOpts || opts); }; panel.appendChild(retry);
     }
@@ -367,7 +372,7 @@ function render(opts) {
     style.textContent = "#mm-volatility{min-width:0;padding:16px;border:1px solid var(--border,#2b3645);border-radius:12px;background:var(--surface,#101722);color:var(--text,#cbd5e1)}#mm-volatility h3{margin:0 0 12px;font-size:16px}#mm-volatility .mm-mode-tabs{display:flex;flex-wrap:wrap;gap:8px}#mm-volatility .mm-mode-tab{padding:8px 16px;border:1px solid var(--border,#334155);border-radius:20px;background:var(--surface2,#1e293b);color:var(--text,#cbd5e1);cursor:pointer}#mm-volatility [aria-pressed=true]{background:#334155;color:#fff;border-color:#818cf8}"; document.head.appendChild(style);
   }
   drawVolatility(opts);
-  if (!refreshTimer && global.setInterval) refreshTimer = global.setInterval(function () {
+  if (!opts.publicOnly && !refreshTimer && global.setInterval) refreshTimer = global.setInterval(function () {
     var target = document.getElementById('mm-volatility');
     if (lastOpts && !document.hidden && target && target.getClientRects().length) drawVolatility(lastOpts);
   }, 35000);

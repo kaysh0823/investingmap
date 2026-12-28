@@ -217,6 +217,7 @@
   }
 
   function currentKstYear(now) {
+    if (!now && lastOpts?.publicOnly) return lastOpts.publicYear;
     var d = now || new Date();
     var kst = new Date(d.getTime() + 9 * 60 * 60 * 1000);
     return kst.getUTCFullYear();
@@ -1017,6 +1018,11 @@
       return Promise.resolve();
     }
 
+    if (opts.publicOnly) {
+      var data = opts.publicCalendar.sector(year);
+      drawChart(opts, data);
+      return Promise.resolve(data);
+    }
     var key = cacheKey(sectorId, year);
     if (payloadCache[key]) {
       drawChart(opts, payloadCache[key]);

@@ -1,3 +1,4 @@
+import {calendarYear,publicCharts} from './lib/portal_charts.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -89,10 +90,12 @@ test('public readback and authenticated archive stay separate after chunked publ
   const archive='/_private/portal-history';
   const market=JSON.stringify(fixture());
   const history=JSON.stringify('internal'.repeat(41000));
-  const body=JSON.stringify({[portalPath]:market,[archive]:history});
+  const charts=JSON.stringify({source:JSON.parse(market).source,candles:{},quotes:{},calendar:{}});
+  const body=JSON.stringify({[portalPath]:market,[archive]:history,'/public/charts.json':charts});
   assert.equal((await visit('/_private/publish',{method:'POST',body})).status,404);
   assert.equal((await visit('/_private/publish',{method:'POST',headers:auth,body})).status,204);
   assert.equal(await (await visit(portalPath)).text(),market);
+  assert.equal(await (await visit('/public/charts.json')).text(),charts);
   assert.equal((await visit(archive)).status,404);
   assert.equal(await (await visit(archive,{headers:auth})).text(),history);
 });
@@ -206,12 +209,40 @@ test('only reviewed chart assets and projected network routes are public',async(
   }})}};
   const visit=path=>onRequest({request:new Request('https://example.org'+path),env});
   for(const path of [...publicScripts,...publicNetworks])assert.equal((await visit(path)).status,200,path);
-  for(const path of ['/data/netmap/auto.json','/data/hub_valuation_snapshot.json','/js/live_quotes.js','/public/network/unknown.json']){
+  for(const path of ['/api/volatility_candles','/api/ticker_perf_calendar','/api/sector_perf_calendar','/data/hub_volatility_snapshot.json','/data/netmap/auto.json','/data/hub_valuation_snapshot.json','/js/live_quotes.js','/public/network/unknown.json']){
     assert.equal((await visit(path)).status,401,path);
   }
-  for(const tab of ['valuation','momentum','netmap']){
+  for(const tab of ['valuation','momentum','netmap','volatility','volatility-candles','perfcalendar']){
     const path='/auto/korea_auto_map?tab='+tab;
     assert.equal(destination(path),path);
   }
   assert.equal(destination('/auto/korea_auto_map?tab=bad'),'/auto/korea_auto_map?tab=heatmap');
+});
+
+test('portal history uses trading-day bases, latest share basis and no private candles',()=>{
+  const indices=Array.from({length:25},(_,i)=>({
+    date:i?'202601'+String(i).padStart(2,'0'):'20251230',KOSPI:100+i,KOSDAQ:200+i
+  }));
+  const days=indices.map((_,i)=>{
+    const factor=i<12?2:1;
+    const bar={open:(99+i)*factor,high:(101+i)*factor,low:(98+i)*factor,
+      close:(100+i)*factor,prev:(99+i)*factor,cap:10000};
+    return new Map([['005930',bar],...(i>21?[['000660',bar]]:[])]);
+  });
+  const line=calendarYear(2026,indices,days,['005930','000660']);
+  assert.equal(line.rows['005930'].values.at(-1),124);
+  assert.equal(line.rows['000660'].base,'2026-01-22');
+  assert.equal(line.rows['000660'].values[21],100);
+  const data={stocks:{'005930':{},'000660':{}},date:'2026-01-24'};
+  const result=publicCharts(data,indices,days,{2022:line,2023:line,2024:line,2025:line});
+  assert.equal(result.candles['005930'].length,21);
+  assert.equal(result.candles['005930'][0].o,103);
+  assert.equal(result.quotes['005930'].rangeVol5,0.05645);
+  assert.ok(result.quotes['005930'].rangeVol5Sma20>0);
+  assert.equal(result.candles['000660'].length,3);
+  assert.equal(result.quotes['000660'],undefined);
+  days.at(-2).get('005930').low=null;
+  const missing=publicCharts(data,indices,days,result.calendar);
+  assert.equal(missing.quotes['005930'],undefined);
+  assert.equal(missing.candles['005930'].at(-2).l,null);
 });

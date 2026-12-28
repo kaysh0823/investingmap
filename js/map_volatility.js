@@ -863,6 +863,7 @@
     opts = opts || {};
     var container = opts.container;
     if (!container || typeof d3 === 'undefined') return;
+    if (opts.publicOnly && !container.getClientRects().length) return;
     lastOpts = opts;
     injectStyles();
     observeContainer(container);
@@ -872,7 +873,7 @@
     if (!container.style.minHeight) container.style.minHeight = '420px';
     renderLegend(opts.legend, opts);
 
-    loadSnapshot()
+    (opts.publicOnly ? Promise.resolve(opts.publicSnapshot) : loadSnapshot())
       .then(function (snapshot) {
         if (lastOpts !== opts) return;
         draw(container, opts, snapshot);

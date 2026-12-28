@@ -289,7 +289,9 @@
   <link rel="stylesheet" href="../js/map_supply_matrix.css?v=593e847a">
   <script src="../js/map_supply_matrix.js?v=432a36f6"></script>
   <script src="../js/rs_color_scale.js?v=c28cc811"></script>
+  <script src="../js/map_volatility_candles.js?v=71d82c1a"></script>
   <script src="../js/map_volatility.js?v=5faa7fb4"></script>
+  <script src="../js/map_perfcalendar_years.js?v=d00c0491"></script>
   <script src="../js/map_perfcalendar.js?v=2f7e89b8"></script>
   <script src="../js/map_valuation.js?v=31656691"></script>
   <script src="../js/map_netmap.js?v=4ebe04c9"></script>
@@ -1870,6 +1872,7 @@
     <button id="tab-btn-heatmap" class="tab-btn active" onclick="switchTab('heatmap',this)">🔥 섹터 히트맵</button>
     <button id="tab-btn-momentum" class="tab-btn" onclick="switchTab('momentum',this)">📊 모멘텀 매트릭스</button>
     <button id="tab-btn-supply-matrix" class="tab-btn" onclick="switchTab('supply-matrix',this)">📊 수급 매트릭스</button>
+    <button id="tab-btn-volatility-candles" class="tab-btn" onclick="switchTab('volatility-candles',this)">🕯️ 변동성 캔들</button>
     <button id="tab-btn-volatility" class="tab-btn" onclick="switchTab('volatility',this)">📉 변동성 분포</button>
     <button id="tab-btn-perfcalendar" class="tab-btn" onclick="switchTab('perfcalendar',this)">📅 퍼포먼스 캘린더</button>
     <button id="tab-btn-valuation" class="tab-btn" onclick="switchTab('valuation',this)">⚖️ 밸류에이션 비교</button>
@@ -1896,6 +1899,7 @@
     </div>
   </div>
   <!-- VOLATILITY TAB -->
+  <div id="tab-volatility-candles" class="tab-content"><section id="mm-volatility" aria-label="Volatility candles"></section></div>
   <div id="tab-volatility" class="tab-content">
     <div class="volatility-wrap">
       <p class="volatility-meta" id="volatility-hint">색=20일 %b(진할수록 높음) · 회색=전체 종목 · 세로선=전체 변동성 25/50/75%</p>
@@ -2456,6 +2460,8 @@
       var momentumBtn = document.getElementById('tab-btn-momentum');
       if (momentumBtn) momentumBtn.innerHTML = t.tabMomentum || (lang === 'en' ? '📊 Momentum matrix' : '📊 모멘텀 매트릭스');
       document.getElementById('tab-btn-supply-matrix').textContent = lang === 'en' ? '📊 Supply matrix' : '📊 수급 매트릭스';
+      var candlesBtn = document.getElementById('tab-btn-volatility-candles');
+      if (candlesBtn) candlesBtn.textContent = lang === 'en' ? '🕯️ Volatility candles' : '🕯️ 변동성 캔들';
       var momentumHint = document.getElementById('momentum-hint');
       if (momentumHint) momentumHint.textContent = t.momentumHint || (lang === 'en' ? 'RS × 52W position · size = daily turnover · color = 1-day return' : 'RS × 주가 위치 · 크기 = 당일 거래대금 · 색 = 당일 등락률');
       var volatilityBtn = document.getElementById('tab-btn-volatility');
@@ -2882,6 +2888,7 @@
       var sid = (document.body && document.body.getAttribute('data-sector')) || '';
       InvestingMapPerfCalendar.render({
         container: el,
+        companies: koreanCompanies,
         legend: document.getElementById('perfcalendar-legend'),
         sectorId: sid,
         lang: lang,
@@ -2910,6 +2917,17 @@
       });
     }
 
+    function renderVolatilityCandles() {
+      if (!window.InvestingMapVolatilityCandles) return;
+      InvestingMapVolatilityCandles.render({
+        companies: koreanCompanies,
+        lang: lang,
+        onSelect: function (c) {
+          if (!window.InvestingMapCandleModal || !c || !c.ticker) return;
+          InvestingMapCandleModal.open({ ticker: c.ticker, name: lang === 'en' && c.nameEn ? c.nameEn : (c.name || c.nameKo || c.ticker) });
+        }
+      });
+    }
     function renderVolatility() {
       if (!window.InvestingMapVolatility) return;
       var el = document.getElementById('volatility-root');
@@ -3001,6 +3019,7 @@
       if (tab === 'heatmap') setTimeout(renderHeatmap, 40);
       if (tab === 'momentum') setTimeout(renderMomentum, 40);
       if (tab === 'supply-matrix') setTimeout(renderSupplyMatrix, 40);
+      if (tab === 'volatility-candles') setTimeout(renderVolatilityCandles, 40);
       if (tab === 'volatility') setTimeout(renderVolatility, 40);
       if (tab === 'perfcalendar') setTimeout(renderPerfCalendar, 40);
       if (tab === 'valuation') setTimeout(renderValuation, 40);
@@ -3017,6 +3036,7 @@
       document.body.classList.toggle('im-tab-table', document.getElementById('tab-table')?.classList.contains('active'));
       if (document.getElementById('tab-heatmap')?.classList.contains('active')) setTimeout(renderHeatmap, 80);
       if (document.getElementById('tab-momentum')?.classList.contains('active')) setTimeout(renderMomentum, 80);
+      if (document.getElementById('tab-volatility-candles')?.classList.contains('active')) setTimeout(renderVolatilityCandles, 80);
       if (document.getElementById('tab-volatility')?.classList.contains('active')) setTimeout(renderVolatility, 80);
       if (document.getElementById('tab-perfcalendar')?.classList.contains('active')) setTimeout(renderPerfCalendar, 80);
       if (document.getElementById('tab-valuation')?.classList.contains('active')) setTimeout(renderValuation, 80);
@@ -3034,6 +3054,7 @@
             var tab = null;
             if (isActive('tab-momentum')) tab = 'momentum';
             else if (isActive('tab-heatmap')) tab = 'heatmap';
+            else if (isActive('tab-volatility-candles')) tab = 'volatility-candles';
             else if (isActive('tab-volatility')) tab = 'volatility';
             else if (isActive('tab-perfcalendar')) tab = 'perfcalendar';
             else if (window.InvestingMapTabState && typeof InvestingMapTabState.getTab === 'function') {
@@ -3041,6 +3062,7 @@
             }
             if (tab === 'momentum' && typeof renderMomentum === 'function') renderMomentum();
             else if (tab === 'heatmap' && typeof renderHeatmap === 'function') renderHeatmap();
+            else if (tab === 'volatility-candles') renderVolatilityCandles();
             else if (tab === 'volatility' && typeof renderVolatility === 'function') renderVolatility();
             else if (tab === 'perfcalendar' && typeof renderPerfCalendar === 'function') renderPerfCalendar();
           },

@@ -8,6 +8,7 @@
   var galleryQuery = '';
 
   function requestData(opts, code) {
+    if (opts.publicOnly) return Promise.resolve(opts.publicCalendar.stock(code));
     if (cache[code] && Date.now() - cache[code].time < 300000) return Promise.resolve(cache[code].data);
     if (!pending[code]) {
       var prefix = opts.prefix || (global.location && global.location.origin) || '';

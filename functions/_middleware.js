@@ -1,5 +1,5 @@
 import { vault } from './lib/kis_vault.mjs';
-import { archivePath, portalPath, files, privateAsset, publish } from './lib/private_assets.mjs';
+import { archivePath, chartsPath, portalPath, files, privateAsset, publish } from './lib/private_assets.mjs';
 import { publicHub, destination, publicScripts, publicNetworks } from './lib/public_hub.mjs';
 
 const encoder = new TextEncoder();
@@ -60,7 +60,7 @@ export async function onRequest({request,env,next}) {
     return publish(env.PRIVATE_DB,request);
   }
   if (path===archivePath && !automation) return reject(404);
-  if (read && (path===portalPath || path===archivePath)) {
+  if (read && (path===portalPath || path===chartsPath || path===archivePath)) {
     const {results}=await env.PRIVATE_DB.prepare(
       'SELECT payload FROM snapshots WHERE name=? ORDER BY part').bind(path).all();
     if (!results.length) return reject(503);

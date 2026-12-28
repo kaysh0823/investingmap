@@ -103,7 +103,7 @@ for (const map of new Set(Object.values(groups).map(g => g.meta.map))) {
   const { document } = parseHTML(html);
   const button = document.getElementById('tab-btn-volatility-candles');
   assert.ok(button, map);
-  assert.ok(button.textContent.includes('변동성 측정'), map + ': renamed measurement tab');
+  assert.ok(/변동성 (캔들|측정)/.test(button.textContent), map + ': volatility candles tab');
   const supplyButton = document.getElementById('tab-btn-momentum').nextElementSibling;
   assert.equal(supplyButton?.id, 'tab-btn-supply-matrix', map + ': supply follows momentum');
   assert.equal(supplyButton.nextElementSibling?.id, button.id, map + ': volatility follows supply');
@@ -129,4 +129,4 @@ sandbox.InvestingMapTabState.onTabChange('volatility-candles');
 sandbox.location.search = '';
 assert.equal(sandbox.InvestingMapTabState.getTab(), 'volatility-candles');
 assert.equal(values.get('im_map_tab'), 'volatility-candles');
-console.log('Standalone tab: 24 sector layouts, tab order, routing, initial selection and persistence passed.');
+console.log('Standalone tab: all active sector layouts, tab order, routing, initial selection and persistence passed.');

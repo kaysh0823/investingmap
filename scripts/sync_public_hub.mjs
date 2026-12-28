@@ -1,4 +1,5 @@
 // Public inputs only. Existing market DB is used for a read-only comparison, never as a fallback.
+import {publicCharts} from './lib/portal_charts.mjs';
 import fs from 'node:fs';
 import {query,readDay} from './lib/portal_api.mjs';
 import {gzipSync,gunzipSync} from 'node:zlib';
@@ -50,9 +51,9 @@ async function run(){
   if(live){
     const current=await fetch(host+'/public/market.json',{redirect:'error'});
     if(current.ok){
-      const {date:prev,marketRs}=await current.json();
+      const {date:prev,chartsVersion}=await current.json();
       check(date>=prev,'Older data');
-      if(marketRs&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
+      if(chartsVersion===1&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
     }
   }
   // Retain high/low only for the rolling momentum window.
@@ -72,8 +73,8 @@ async function run(){
     const recent=i>=indices.length-2;
     const key=indices[i].date;
     const saved=archive[key];
-    if(i<indices.length-5&&saved?.length>=2000&&(i<indices.length-51||saved[0].length>=6)){
-      days[i]=new Map(saved.map(([code,close,prev,high,low,cap])=>[code,{close,prev,high,low,cap}]));
+    if(i<indices.length-5&&saved?.length>=2000&&(i<indices.length-51||(saved[0].length>=6&&(i<indices.length-21||saved[0].length>=7)))){
+      days[i]=new Map(saved.map(([code,close,prev,high,low,cap,open])=>[code,{close,prev,high,low,cap,open}]));
     }else{
       stage="stock "+key;
       days[i]=await readDay(key,i>=indices.length-5);
@@ -86,20 +87,37 @@ async function run(){
   const data=chartSnapshot(hub,indices,days);
   check(data.points.length>500&&Object.values(data.modes).every(m=>m.rows.length===29&&
     m.rows.every(r=>r.returns.every(Number.isFinite))&&m.monthly.length===12),'Incomplete charts');
+  const chartsPath='/public/charts.json';
+  const seed=JSON.parse(gunzipSync(fs.readFileSync('scripts/portal_years.json.gz')));
+  if(live){
+    const old=await fetch(host+chartsPath,{redirect:'error'});
+    if(old.ok){
+      const prior=await old.json();
+      check(prior.source===data.source,'Invalid calendar source');
+      Object.assign(seed,prior.calendar);
+    }else check(old.status===503,'Chart storage unavailable');
+  }
+  const charts=publicCharts(data,indices,days,seed);
+  check(Object.values(charts.candles).filter(b=>b.length===21&&b.at(-1).o>0).length>500&&
+    Object.keys(charts.quotes).length>1500,'Incomplete volatility data');
+  data.chartsVersion=1;
+  const chartBody=JSON.stringify(charts);
   const body=JSON.stringify(data);
   console.log('Verified chart inputs',data.points.length,body.length);
   if(!live)return;
   stage='publish';
   check(env.SITE_CHECK_TOKEN,'Missing publish token');
   const history=Object.fromEntries(indices.map(({date},i)=>[date,
-    Array.from(days[i],([code,r])=>i>=indices.length-51?[code,r.close,r.prev,r.high,r.low,r.cap]:[code,r.close,r.prev])]));
+    Array.from(days[i],([code,r])=>i>=indices.length-51?[code,r.close,r.prev,r.high,r.low,r.cap,r.open]:[code,r.close,r.prev])]));
   const encoded=gzipSync(JSON.stringify(history)).toString('base64');
   const result=await fetch(host+'/_private/publish',{method:'POST',redirect:'error',
     headers:{'X-Site-Check':env.SITE_CHECK_TOKEN,'Content-Type':'application/json'},
-    body:JSON.stringify({'/public/market.json':body,[archivePath]:JSON.stringify(encoded)})});
+    body:JSON.stringify({'/public/market.json':body,[chartsPath]:chartBody,[archivePath]:JSON.stringify(encoded)})});
   check(result.ok,'Publish rejected');
   const read=await fetch(host+'/public/market.json',{redirect:'error'});
   check(read.ok&&await read.text()===body,'Readback failed');
+  const chartRead=await fetch(host+chartsPath,{redirect:'error'});
+  check(chartRead.ok&&await chartRead.text()===chartBody,'Chart readback failed');
   console.log('Verified published portal charts');
 }
 run().catch(e=>{

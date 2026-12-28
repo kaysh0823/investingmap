@@ -363,10 +363,69 @@
     const [rows]=page('links',items.length,0);
     $('links').replaceChildren(...items.slice(...rows).map(a=>a.cloneNode(true)));
   }
-  const extraTabs=[[6,'모멘텀','momentum'],[7,'밸류에이션','valuation'],[8,'네트워크맵','netmap']];
+  const extraTabs=[[6,'모멘텀','momentum'],[7,'밸류에이션','valuation'],[8,'네트워크맵','netmap'],
+    [9,'변동성 캔들','volatility-candles'],[10,'변동성 분포','volatility'],[11,'퍼포먼스 캘린더','perfcalendar']];
+  let chartRequest;
+  function calendarAdapter(calendar,companies){
+    function line(year,ticker){
+      const {rows,dates}=calendar[year],r=rows[ticker];
+      const points=(r?.values||[]).flatMap((v,i)=>Number.isFinite(v)?[{t:dates[i],v}]:[]);
+      return {year,points,baseDate:r?.base,baseMode:r?.base<dates[0]?'prior_year_end':'first_available'};
+    }
+    return {
+      stock:ticker=>({ticker,years:Object.keys(calendar).map(Number).sort((a,b)=>b-a).map(y=>line(y,ticker))}),
+      sector(year){
+        const sums=new Map();
+        const members=companies.map(c=>{
+          const points=line(year,c.ticker).points,shares=c.mcapWon/c.quoteLast;
+          for(const {t,v} of points){
+            const sum=sums.get(t)||{total:0,weight:0};
+            sum.total+=v*shares;sum.weight+=shares;sums.set(t,sum);
+          }
+          return {...c,points};
+        }).filter(c=>c.points.length);
+        const sectorAvg=[...sums].sort(([a],[b])=>a.localeCompare(b)).map(([t,s])=>({t,v:s.total/s.weight}));
+        const indices={KOSPI:line(year,'KOSPI').points,KOSDAQ:line(year,'KOSDAQ').points};
+        return {year,members,sectorAvg,indices};
+      }
+    };
+  }
+  async function historical(key,opts,url){
+    const status=$('tab-'+key);
+    let message=status.querySelector('.chart-status');
+    if(!message){message=document.createElement('p');message.className='chart-status';status.prepend(message);}
+    message.textContent='공개 시세를 불러오는 중입니다.';
+    try{
+      chartRequest??=fetch('/public/charts.json',{credentials:'omit',redirect:'error'}).then(async r=>{
+        if(!r.ok)throw Error();
+        const charts=await r.json();
+        if(charts.date!==data.date||charts.source!==data.source)throw Error();
+        return charts;
+      });
+      const charts=await chartRequest;
+      if(status.hidden)return;
+      if(key==='volatility-candles'){
+        const graph=await fetch(url,{credentials:'omit',redirect:'error'}).then(r=>r.json()).catch(()=>null);
+        if(status.hidden)return;
+        const chains=new Map(graph?.nodes.map(n=>[n.ticker,graph.chains[n.chain]])||[]);
+        for(const c of opts.companies)c.chain=chains.get(c.ticker)||'기타';
+        window.InvestingMapVolatilityCandles.render({...opts,publicBars:charts.candles});
+      }else if(key==='volatility'){
+        window.InvestingMapVolatility.render({...opts,publicSnapshot:{quotes:charts.quotes,recentDd:data.date.replaceAll('-','')}});
+      }else{
+        window.InvestingMapPerfCalendar.render({...opts,sectorId:sector,publicYear:Number(data.date.slice(0,4)),labels:{subtitle:'전년 말 종가 = 100 · 신규 상장 종목은 첫 거래일 기준'},
+          publicCalendar:calendarAdapter(charts.calendar,opts.companies)});
+      }
+      message.remove();
+    }catch(err){
+      chartRequest=null;
+      message.textContent='공개 차트를 불러오지 못했습니다. 잠시 후 탭을 다시 선택해 주세요.';
+      console.warn('공개 차트',err);
+    }
+  }
   function analysis(){
     const key=extraTabs[view-6][2];
-    const container=$(key+'-root');
+    const container=key==='volatility-candles'?$('mm-volatility'):$(key+'-root');
     const companies=industry.rows.map(({id,name,returns})=>{
       const s=data.stocks[id];
       return {ticker:id,name,chg1dPct:returns[0],quoteLast:s.closes.at(-1),mcapWon:s.cap,
@@ -378,6 +437,7 @@
     const market=data.marketRs||{};
     window.InvestingMapMarketRs=market;
     if(!window.d3){container.textContent='차트 라이브러리를 불러오지 못했습니다.';return;}
+    if(view>=9)return historical(key,opts,url);
     if(view===6){
       if(!data.marketRs){container.textContent='공개 고가·저가 갱신 대기 중';return;}
       window.InvestingMapMomentum.render({...opts,indices:{...market,sectors:{[sector]:market.sectors[sector]}}});
@@ -411,7 +471,7 @@
     $('weights').hidden=!!industry||view>3||!data;
     controls('views',[[0,'히트맵'],[1,industry?'기업 목록':'퍼포먼스'],[2,'수익률 추이'],[3,'수익률 순위'],[4,'산점도'],[5,'산업 지도'],...(industry?extraTabs:[])],view,i=>{view=i;render();});
     [...$('views').children].forEach((b,i)=>{b.disabled=!data&&i!==5;});
-    [sectorMap,pulse,trend,ranks,scatter,directory,analysis,analysis,analysis][view]();
+    if(view>=6)analysis();else [sectorMap,pulse,trend,ranks,scatter,directory][view]();
   }
 
   async function start(){

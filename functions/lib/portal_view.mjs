@@ -9,16 +9,22 @@ export const analysisPanels = `
 <div class="netmap-shell"><details class="netmap-panel-fold" open><summary class="netmap-panel-summary">필터·범례</summary>
 <aside id="netmap-panel" class="netmap-panel"></aside></details>
 <div class="netmap-stage"><div id="netmap-root" role="img" aria-label="기업 관계망"></div>
-<aside id="netmap-side" hidden></aside><div class="netmap-stage-actions"></div></div></div></section>`;
+<aside id="netmap-side" hidden></aside><div class="netmap-stage-actions"></div></div></div></section>
+<section id="tab-volatility-candles" class="analysis"><div id="mm-volatility" aria-label="변동성 캔들"></div></section>
+<section id="tab-volatility" class="analysis"><div class="volatility-wrap"><h2>변동성 분포</h2>
+<p class="volatility-meta" id="volatility-hint">5일 변동폭 · 공개 종가 기준</p><div id="volatility-root"></div><div id="volatility-legend"></div></div></section>
+<section id="tab-perfcalendar" class="analysis"><div class="perfcalendar-wrap">
+<p class="perfcalendar-meta" id="perfcalendar-hint">전년 말 종가 = 100 · 신규 상장 종목은 첫 거래일 기준</p>
+<div id="perfcalendar-root"></div><div id="perfcalendar-legend"></div></div></section>`;
 
 export const portalStyle = `
 #portal #panels>.analysis{overflow:auto;display:block}
 .analysis h2{margin-bottom:10px}
 .analysis p{font-size:13px;color:#acbed2}
-#momentum-root{height:clamp(420px,58vh,780px);min-width:0}
+#volatility-root,#momentum-root{height:clamp(420px,58vh,780px);min-width:0}
 #valuation-root{overflow:auto}
 #netmap-root{height:100%}
-@media(min-width:920px){body:not([data-sector=""]) #portal #views{grid-template-columns:repeat(9,1fr)}}
+
 @media(max-width:919px){body:not([data-sector=""]) #portal #views{grid-template-columns:repeat(3,1fr)}}
 #portal{margin-bottom:32px;min-width:0}
 #portal .bar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;margin-bottom:12px}
