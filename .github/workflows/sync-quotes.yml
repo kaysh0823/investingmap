@@ -40,6 +40,10 @@ jobs:
   sync:
     runs-on: ubuntu-latest
     timeout-minutes: 90
+    outputs:
+      slot: ${{ steps.slot.outputs.slot }}
+      collected: ${{ steps.sync_quotes.outputs.sync_exit }}
+      transport: ${{ steps.sync_quotes.outputs.kis_transport_failed }}
     concurrency:
       group: sync-quotes
       cancel-in-progress: false
@@ -158,8 +162,6 @@ jobs:
           fi
           echo "freshness guard: as_of age ${age:-n/a}s — continue"
 
-      # Investor / foreign ownership data use their own once-daily schedules.
-      # Do not dispatch them from closing-price retries.
 
       - name: Checkout
         if: steps.fresh.outputs.skip != 'true'
@@ -186,6 +188,12 @@ jobs:
           else
             npm install
           fi
+
+      - name: Check closing pair and session rules
+        if: steps.fresh.outputs.skip != 'true' && steps.fresh.outputs.slot == 'regular_close'
+        run: |
+          node scripts/verify_regular_close_snapshot.mjs
+          node --test scripts/verify_kis_private.test.mjs scripts/verify_views_consistency.test.mjs
 
       - name: Resolve sync slot
         id: slot
@@ -249,6 +257,7 @@ jobs:
           echo "Sync quotes (slot=$SYNC_SLOT) — KIS regular session"
           node scripts/sync_quotes_to_supabase.mjs > "$log" 2>&1
           code=$?
+          grep -E '^KIS transport attempt [1-5] [a-zA-Z_]+$' "$log" | tail -5 || true
           set +o pipefail
           set -e
           end_iso="$(date -Iseconds)"
@@ -407,7 +416,11 @@ jobs:
           SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: |
-          npm run verify:views >> "$RUNNER_TEMP/private-run.log" 2>&1
+          if ! npm run verify:views >> "$RUNNER_TEMP/private-run.log" 2>&1; then
+            group=$(grep -Eo '^FAIL: [a-z]\)' "$RUNNER_TEMP/private-run.log" | tail -1 || true)
+            echo "::error::Private view check failed ${group:-unclassified}"
+            exit 1
+          fi
 
       - name: Verify views consistency (last intraday)
         if: steps.fresh.outputs.skip != 'true' && steps.slot.outputs.slot == 'intraday'
@@ -443,3 +456,27 @@ jobs:
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
         run: node scripts/kis-observe-send.mjs
+
+  follow-up:
+    needs: sync
+    if: >-
+      always() && !cancelled() && github.ref == 'refs/heads/main' &&
+      (needs.sync.outputs.slot == 'regular_close' || needs.sync.outputs.slot == 'post_close')
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    permissions:
+      actions: write
+    steps:
+      - name: Retry a failed connection on a fresh runner or check ownership after close
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLOT: ${{ needs.sync.outputs.slot }}
+          TRANSPORT: ${{ needs.sync.outputs.transport }}
+          COLLECTED: ${{ needs.sync.outputs.collected }}
+        run: |
+          hm=$(TZ=Asia/Seoul date +%H%M)
+          if [[ "$COLLECTED" == 0 && "$hm" -ge 1535 && "$hm" -lt 2030 ]]; then
+            gh workflow run sync-foreign-ratio.yml --repo "$GITHUB_REPOSITORY" --ref main
+          elif [[ "$SLOT" == regular_close && "$TRANSPORT" == true && "$GITHUB_EVENT_NAME" != workflow_dispatch && "$hm" -ge 1535 && "$hm" -lt 1556 ]]; then
+            gh workflow run sync-quotes.yml --repo "$GITHUB_REPOSITORY" --ref main -f slot=regular_close
+          fi

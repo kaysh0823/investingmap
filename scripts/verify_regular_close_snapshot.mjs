@@ -53,8 +53,12 @@ assert.notEqual(
   buildDataVersion({ ...sameDayRefs, builtAt: '2026-10-14', asOf: '2026-10-14T11:30:00Z' }, row.as_of),
   'same-day refs repair must invalidate cached returns despite an unchanged auction timestamp');
 const workflow = (await import('node:fs')).readFileSync(new URL('../.github/workflows/sync-quotes.yml', import.meta.url), 'utf8');
-assert.ok(workflow.indexOf('Finalize regular closing candles after daily feeds') > workflow.indexOf('name: Sync hub quotes to Supabase'));
-assert.ok(workflow.indexOf('Finalize regular closing candles after daily feeds') < workflow.indexOf('node scripts/build_hub_return_refs.mjs'));
+// The KIS migration moved finalization inside the sync script, before refs.
+const syncAt = workflow.indexOf('node scripts/sync_quotes_to_supabase.mjs');
+assert.ok(syncAt >= 0 && syncAt < workflow.indexOf('node scripts/build_hub_return_refs.mjs'));
+assert.match(workflow, /MARKET_PROVIDER: kis/);
+const sync = (await import('node:fs')).readFileSync(new URL('./sync_quotes_to_supabase.mjs', import.meta.url), 'utf8');
+assert.match(sync, /await saveSession\(env,kisBars,historyTradeDateDash\)/);
 for (const key of ['last', 'prev_close', 'as_of', 'regular_session']) assert.equal(Object.hasOwn(metadataOnly, key), false, `preserve stored ${key}`);
 
 const originalFetch = globalThis.fetch;

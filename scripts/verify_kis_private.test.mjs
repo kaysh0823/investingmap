@@ -87,3 +87,27 @@ test('password login, signed cookie, redirect allowlist and logout',async()=>{
     assert.equal((await visit('/api/quotes',{headers:{cookie:invalid}})).status,401);
   assert.equal((await visit('/logout',post('','/'))).headers.get('set-cookie').includes('Max-Age=0'),true);
 });
+
+import {toSupabaseRow,stockReturnFieldsFromRefs} from './sync_quotes_to_supabase.mjs';
+import {storedRegularCloseDate} from '../functions/lib/session_price_policy.mjs';
+import {regularQuotePair} from '../functions/lib/regular_quote_pair.mjs';
+
+test('verified KIS auction remains a regular price even when collected after close',()=>{
+  const date='2026-12-28',at=date+'T06:30:00.000Z';
+  const quotes={'005930':{last:120,overMarket:true,marketSessionType:'afterMarket'}};
+  overlayQuotes(quotes,new Map([['005930',{close:100,base:95,volume:30}]]),false,date);
+  const build=()=>toSupabaseRow('005930',quotes['005930'],{},at,false,true,null,90);
+  const row=build();
+  const refs={recentDd:'20261224',tradingDates:['20261224'],quotes:{'005930':{closes:[90]}}};
+  const rf=stockReturnFieldsFromRefs('005930',quotes['005930'],refs,false,null,new Date(date+'T06:50:00Z'));
+  assert.equal(rf.chg_1d_pct,5.26);
+  const pair={regularSession:row.regular_session,asOf:row.as_of,prevClose:row.prev_close,last:row.last};
+  assert.equal(storedRegularCloseDate(pair),'20261228');
+  assert.equal(regularQuotePair(pair,'20261228',new Date(at)).prevClose,95);
+  assert.equal(row.last,100);
+  quotes['005930'].regularQuote.asOf=date+'T06:29:00Z';
+  assert.equal(build().regular_session,false);
+  quotes['005930'].regularQuote.asOf=at;
+  quotes['005930'].krxCloseToday=101;
+  assert.equal(build().regular_session,false);
+});

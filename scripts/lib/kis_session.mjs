@@ -62,6 +62,11 @@ export async function sessionBars(env,api,date,tickers,live,slot) {
     throw Error('Missing regular close bars from late reconciliation');
   if(result.size<prev.length*.98 || tickers.filter(t=>result.has(t)).length<tickers.length*.98)
     throw Error('Insufficient confirmed closing bars. Retain previous history.');
+  // Use the same session's KIS base, never the after-hours last price.
+  for(const [ticker,bar] of result){
+    const base=batch.get(ticker)?.base;
+    if(base>0)bar.base=base;
+  }
   return result;
 }
 
@@ -79,6 +84,11 @@ export function overlayQuotes(quotes,bars,live,date){
     else {
       q.krxCloseToday=bar.close;
       q.kisClose=true;
+      if(bar.base>0){
+        Object.assign(q,{last:bar.close,overMarket:false,marketSessionType:'regularMarket',
+          regularQuote:{last:bar.close,prevClose:bar.base,asOf:date+'T15:30:00+09:00',
+            regularSession:true,tradeDate:date,source:'kis'}});
+      }
     }
   }
 }

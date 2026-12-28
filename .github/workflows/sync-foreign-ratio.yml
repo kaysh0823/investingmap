@@ -2,10 +2,11 @@ name: Sync foreign ratio to Supabase
 
 on:
   schedule:
-    # One scheduled attempt per weekday at 15:50 KST.
+    # Fallback if the close workflow did not dispatch or stopped part way.
     # This reduces existing traffic; it does not establish collection permission.
     # Share background capacity with credit balance and ownership.
     - cron: '50 6 * * 1-5'
+    - cron: '17 8 * * 1-5'
   workflow_dispatch:
 
 concurrency:
