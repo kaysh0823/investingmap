@@ -37,3 +37,22 @@ test('shared token is encrypted, scoped and refreshed once across clients',async
   assert.equal(issued,3);
   sql.close();
 });
+
+test('expired market authorization renews and retries the same read',async t=>{
+  const {client}=await import('./lib/kis_market.mjs');
+  const c=codec(env);
+  const seen=[];
+  const expires=Math.floor(Date.now()/1000)+3600;
+  t.mock.method(globalThis,'fetch',async(url,opts)=>{
+    if(url===endpoint){
+      const {invalid}=JSON.parse(opts.body);
+      seen.push(invalid??0);
+      return Response.json({box:c.seal(invalid?'new':'old'),expires,version:invalid?2:1});
+    }
+    if(opts.headers.authorization==='Bearer old')return Response.json({msg_cd:'EGW00123'},{status:403});
+    assert.equal(opts.headers.authorization,'Bearer new');
+    return Response.json({rt_cd:'0',output:{stck_shrn_iscd:'005930'}});
+  });
+  assert.equal((await client(env).detail('005930')).stck_shrn_iscd,'005930');
+  assert.deepEqual(seen,[0,1]);
+});

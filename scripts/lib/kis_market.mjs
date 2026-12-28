@@ -32,20 +32,23 @@ export function combine(early,late) {
 }
 export function client(env) {
   const auth=tokenProvider(env);
-  let next=0;
+  let next=0,gate=Promise.resolve();
   async function request(path,tr_id,params) {
     let token=await auth();
     for(let i=0;i<5;i++){
       // Share the account with tradingKRX. Do not use the full 18 TPS allowance.
-      await wait(Math.max(0,next-Date.now()));
-      next=Date.now()+350;
+      gate=gate.then(async()=>{
+        await wait(Math.max(0,next-Date.now()));
+        next=Date.now()+350;
+      });
+      await gate;
       try {
         const response=await fetch(KIS_BASE_URL+'/uapi/domestic-stock/v1/quotations/'+path+'?'+new URLSearchParams(params),{
           signal:AbortSignal.timeout(15000),redirect:'error',
           headers:{authorization:'Bearer '+token,appkey:env.KIS_APP_KEY,appsecret:env.KIS_APP_SECRET,custtype:'P',tr_id}});
         const json=await response.json();
         if(response.ok && json.rt_cd==='0')return json;
-        if(json.msg_cd==='EGW00123' && attempt===0){token=await auth(token);continue;}
+        if(json.msg_cd==='EGW00123' && i===0){token=await auth(token);continue;}
         if(json.msg_cd!=='EGW00201' && response.status!==429 && response.status<500)
           throw Error('KIS rejected '+tr_id+' '+json.msg_cd);
       }catch(e){if(i===4||e.message.startsWith('KIS rejected'))throw e}
