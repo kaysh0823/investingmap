@@ -12,6 +12,7 @@
   var resizeTimer = null;
   var winResizeBound = false;
   var snapshotCache = null;
+  var snapshotLoadedAt = 0;
   var snapshotLoading = null;
   var liveTickRegistered = false;
   var stylesInjected = false;
@@ -792,7 +793,8 @@
   }
 
   function fetchSnapshot() {
-    if (snapshotCache) return Promise.resolve(snapshotCache);
+    // Tabs can stay open across the closing batch. Revalidate on subsequent renders.
+    if (snapshotCache && Date.now() - snapshotLoadedAt < 60000) return Promise.resolve(snapshotCache);
     if (snapshotLoading) return snapshotLoading;
     var url = '../data/hub_valuation_snapshot.json';
     snapshotLoading = fetch(url, { cache: 'no-cache' })
@@ -801,6 +803,7 @@
         return r.json();
       })
       .then(function (j) {
+        snapshotLoadedAt = Date.now();
         snapshotCache = j;
         snapshotLoading = null;
         return j;
@@ -1171,6 +1174,10 @@
     var p50 = percentile(marketVals, 50);
     var p75 = percentile(marketVals, 75);
 
+    const translations = lang === 'en' && !opts.publicSnapshot && typeof T !== 'undefined' ? T.en : null;
+    const displayChain = key => translations
+      ? global.InvestingMapI18n?.chainDisplayLabel(key, translations) || translations.chainLabel?.[key] || key
+      : key;
     var byChain = {};
     companies.forEach(function (c) {
       if (!c || !c.ticker) return;
@@ -1185,7 +1192,7 @@
         ticker: t,
         name: lang === 'en' && c.nameEn ? c.nameEn : c.name || t,
         nameEn: c.nameEn,
-        chain: ch,
+        chain: displayChain(ch),
         mcap: c.mcapWon > 0 ? c.mcapWon : null,
         chg1dPct: typeof c.chg1dPct === 'number' ? c.chg1dPct : null,
         rs: typeof c.rs === 'number' && isFinite(c.rs) ? c.rs : null,
@@ -1218,7 +1225,7 @@
     var groups = order.map(function (ch) {
       var items = byChain[ch];
       var vals = items.filter(function (d) { return d.plottable; }).map(function (d) { return d.value; });
-      return { chain: ch, items: items, median: groupMedian(vals) };
+      return { chain: displayChain(ch), items: items, median: groupMedian(vals) };
     });
 
     if (state.sort === 'median') {

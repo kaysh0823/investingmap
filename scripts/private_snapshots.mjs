@@ -1,3 +1,4 @@
+import {assertClosingSession} from './lib/closing_session.mjs';
 import fs from 'node:fs';
 import {files} from '../functions/lib/private_assets.mjs';
 const host='https://www.investingmap.kr';
@@ -5,7 +6,7 @@ const token=process.env.SITE_CHECK_TOKEN;
 if (!token) throw Error('Missing site token');
 const headers={'X-Site-Check':token};
 const mode=process.argv[2];
-const selected=[...files].filter(name=>mode!=='refs'||!/(valuation|after_hours|fx_usd)/.test(name));
+const selected=[...files].filter(name=>mode!=='refs'||!/(after_hours|fx_usd)/.test(name));
 if(mode==='restore'){
   for(const name of selected){
     const r=await fetch(host+name,{headers,redirect:'error',signal:AbortSignal.timeout(30000)});
@@ -16,6 +17,7 @@ if(mode==='restore'){
   }
 }else if(mode==='refs'||mode==='publish'){
   const docs=Object.fromEntries(selected.map(name=>[name,fs.readFileSync('.'+name,'utf8')]));
+  console.log('Verified closing session',assertClosingSession(docs));
   const r=await fetch(host+'/_private/publish',{method:'POST',headers,redirect:'error',body:JSON.stringify(docs)});
   if(!r.ok)throw Error('Private snapshot update '+r.status);
   for(const name of selected){

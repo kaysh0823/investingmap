@@ -894,7 +894,7 @@
         if (!r.ok) throw new Error('hub_index');
         return r.json();
       }),
-      fetch('data/hub_volatility_snapshot.json', { cache: 'default' }).then(function (r) {
+      fetch('data/hub_volatility_snapshot.json?basis=common', { cache: 'default' }).then(function (r) {
         if (!r.ok) throw new Error('vol');
         return r.json();
       }),

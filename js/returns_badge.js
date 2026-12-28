@@ -147,8 +147,8 @@
       else el.removeAttribute('data-syncing');
     }
     // Hint lines: append badge (strip prior)
-    var badgeRe = /\s*·\s*(기준|Basis)[\s\S]*$/;
-    var hintIds = ['heatmap-hint', 'momentum-hint', 'volatility-hint'];
+    var badgeRe = /\s*·\s*(?:기준|Basis|Syncing…|동기화 중…)[\s\S]*$/;
+    var hintIds = ['heatmap-hint', 'momentum-hint'];
     for (var h = 0; h < hintIds.length; h++) {
       var hint = document.getElementById(hintIds[h]);
       if (!hint) continue;
