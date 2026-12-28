@@ -34,7 +34,7 @@ const MAPS = [
   'shipping/korea_shipping_map.html',
 ];
 
-const TAB_HEATMAP_KO = '\uD83D\uDD25 \uC11C\uD130 \uD788\uD2B8\uB9F5';
+const TAB_HEATMAP_KO = '\uD83D\uDD25 \uC139\uD130 \uD788\uD2B8\uB9F5';
 const TAB_HEATMAP_EN = '\uD83D\uDD25 Sector heatmap';
 const HINT_KO = '\uC2DC\uAC00\uCD1D\uC561 \uAE30\uC900';
 const HINT_EN_CHG = 'Tile size = market cap \u00B7 color = 1-day return';
@@ -63,11 +63,10 @@ for (const rel of MAPS) {
     .replace(/\uD83D\uDD25 Market-cap heatmap/g, TAB_HEATMAP_EN)
     .replace(/\uD83D\uDD25 Market cap heatmap/g, TAB_HEATMAP_EN)
     .replace(/aria-label="Market cap heatmap"/g, 'aria-label="Sector heatmap"');
-  c = c.replace(
+  c = c.replaceAll('🔥 서터 히트맵', TAB_HEATMAP_KO).replace(
     /document\.getElementById\('tab-btn-heatmap'\)\.innerHTML = t\.tabHeatmap;/g,
     TAB_FALLBACK,
   );
-  if (rel === 'robot/korea_robot_map.html') c = c.replaceAll(TAB_HEATMAP_KO, '🔥 섹터 히트맵');
   fs.writeFileSync(p, c, 'utf8');
   console.log('patched', rel);
 }
@@ -84,7 +83,7 @@ console.log('patched bio_translations.json');
 for (const rel of ['bio/bio_inline_tail.js', 'bio/korea_bio_map.inline.js']) {
   const p = join(root, rel);
   let c = fs.readFileSync(p, 'utf8');
-  c = c.replace(
+  c = c.replaceAll('🔥 서터 히트맵', TAB_HEATMAP_KO).replace(
     /document\.getElementById\('tab-btn-heatmap'\)\.innerHTML = t\.tabHeatmap;/g,
     TAB_FALLBACK,
   )

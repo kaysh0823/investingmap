@@ -109,10 +109,10 @@
   if(!['ko','en'].includes(lang))lang='ko';
   const filters=new Set();
   let marketFilter='',sort='quotePosition',direction=-1;
-  const enTabs=['🔥 Sector heatmap','📊 Momentum matrix','📊 Supply matrix','🕯️ Volatility candles','📉 Volatility distribution','📅 Performance calendar','⚖️ Valuation','🕸️ Network map','📋 Companies & filters'];
+  const enTabs=['🔥 Sector heatmap','📊 Momentum matrix','📊 Supply matrix','📊 Volatility measurement','📉 Volatility distribution','📅 Performance calendar','⚖️ Valuation','🕸️ Network map','📋 Companies & filters'];
   const buttons=[...document.querySelectorAll('.tab-btn')];
   const koTabs=buttons.map(b=>b.textContent);
-  koTabs[3]='🕯️ 변동성 캔들';
+  koTabs[3]='📊 변동성 측정';
   function labels(){
     document.documentElement.lang=lang;
     const en=lang==='en',t=translations[sector][lang];
@@ -123,7 +123,7 @@
       'perfcalendar-hint':en?'Previous year-end close = 100':'전년말 종가=100 기준 연중 수익률',
       'hdr-title':t.title,'hdr-subtitle':t.subtitle,'fl-chain-label':t.flChain,
       'fl-market-label':t.flMarket,'table-note':t.note,'th-name':t.thName,'th-ticker':t.thTicker,
-      'th-spark':en?'Chart':'차트','th-last':en?'Close':'종가','th-52hi':t.th52High,'th-52lo':t.th52Lo,
+      'th-spark':en?'Chart':'차트','th-last':t.thLast || (en?'Last':'현재가'),'th-52hi':t.th52High,'th-52lo':t.th52Lo,
       'th-position':t.thPosition,'th-mcap':en?(data.fx?.rate>500&&data.fx.rate<5000?'Market cap (~$B)':'Market cap (KRW B)'):'시가총액','th-market':t.thMarket,
       'th-chain':t.thChain,'th-semtype':t.thSemType,'th-products':t.thProducts,'th-partners':t.thPartners,
       'th-per':'PER FY','th-pbr':en?'PBR FY (est.)':'PBR FY (추정)'};
@@ -131,11 +131,13 @@
     for(const [id,label] of Object.entries(texts))if($(id)&&label)$(id).textContent=label;
     $('search-input').placeholder=t.searchPlaceholder;
     $('result-label').replaceChildren(t.resultLabel,$('show-count'),t.resultUnit);
-    buttons.forEach((b,i)=>b.textContent=en?enTabs[i]:koTabs[i]);
-    $('lang-toggle').textContent=en?'🇰🇷 한국어':'🇺🇸 English';
+    buttons.forEach((b,i)=>b.textContent=((i===0 && t.tabHeatmap) || (i===8 && t.tabTable) || (en?enTabs[i]:koTabs[i])).replaceAll("&amp;", "&"));
+    $('lang-toggle').textContent=en?'🇰🇷한국어':'🇺🇸English';
     $('theme-toggle').textContent=document.documentElement.dataset.theme==='light'?'🌙':'☀️';
-    $('badge-total').textContent=en?companies.length+' listings':'상장사 '+companies.length+'개';
-    $('badge-market').textContent=['KOSPI','KOSDAQ'].map(m=>m+' '+companies.filter(c=>c.market===m).length).join(' · ');
+    const badgeText=(pattern)=>pattern.replace(/<\/?span>/g,'');
+    $('badge-total').textContent=badgeText(t.badgeTotal).replace(/\d+/,String(companies.length));
+    $('badge-market').textContent=badgeText(t.badgeMarket).replace(/(KOSPI|KOSDAQ) \d+/g,
+      (_,m)=>m+' '+companies.filter(c=>c.market===m).length);
     InvestingMapSectorNav.render(sector,lang);
     InvestingMapDesktopSidebar.render(lang);
     InvestingMapGlobalBottomNav.render(lang);

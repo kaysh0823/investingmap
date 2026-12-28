@@ -10,7 +10,7 @@ export function layout(source,id='',slug=''){
   const {document:d}=parseHTML(source);
   const styles=[...d.head.querySelectorAll('style')].map(e=>e.outerHTML).join('\n');
   const body=d.body;
-  const selectors=id?'.header,.tabs,.tab-content,#map-editorial,#im-trust-footer':'.site-header,.hub-main,#im-trust-footer';
+  const selectors=id?'.header,.tabs,.tab-content,#map-editorial,#im-trust-footer,#im-seo-related':'.site-header,.hub-main,#im-trust-footer';
   for(const e of [...body.children])if(!e.matches(selectors))e.remove();
   const meta={};
   if(id){
@@ -28,7 +28,7 @@ export function layout(source,id='',slug=''){
     if(body.querySelectorAll('.tab-btn').length!==9)throw Error('Unexpected tab layout '+id);
     d.querySelector('#supply-matrix-root').insertAdjacentHTML('beforebegin','<p class="public-note">공개 종가 기준 · 누적 거래대금과 수익률 비교 <button class="lang-toggle" data-login>외국인·기관 순매수 보기</button></p>');
     d.querySelector('#valuation-hint').textContent='공개 종가와 사업보고서 기준';
-    d.querySelector('#th-last').textContent='종가';
+    d.querySelector('#th-last').textContent='현재가';
   }
   for(const e of body.querySelectorAll('script,iframe,form,noscript,object,embed,template,link,style,.im-seo-snapshot-note'))e.remove();
   for(const e of [body,...body.querySelectorAll('*')]){

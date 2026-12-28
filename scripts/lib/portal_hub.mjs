@@ -1,6 +1,9 @@
 import {buildSectorReturnRankings} from '../../functions/lib/sector_trend_core.mjs';
-import {buildSectorRs,percentileRanks,compositeRs,isOrdinaryShareForRs,periodReturn,RS_PERIODS} from '../../functions/lib/krx_rs.mjs';
+import {buildSectorRs,rsComparisonCodes,ranksWithComparisons,compositeRs,isOrdinaryShareForRs,periodReturn,RS_PERIODS} from '../../functions/lib/krx_rs.mjs';
 import {aggregateSectorReturns} from '../../functions/lib/returns_core.mjs';
+
+import {loadListedShareMeta3557} from '../../lib/krx_data_sources.mjs';
+import {fileURLToPath} from 'node:url';
 
 export const endpoints = {
   stock:'GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3',
@@ -43,6 +46,8 @@ export function chartSnapshot(hub,indices,days) {
   if(indices.length<201||days.length!==indices.length) throw Error('Insufficient trading history');
   const dates=indices.map(x=>x.date), last=days.at(-1), quotes={}, recentDd=dates.at(-1);
   const members=new Set(Object.values(hub.sectors).flatMap(s=>s.companies.map(c=>c.ticker)));
+  const listing = loadListedShareMeta3557(fileURLToPath(new URL('../../data/',import.meta.url)));
+  const comparisons = rsComparisonCodes(hub.sectors, listing);
   const rs=RS_PERIODS.map(({days:n})=>['KOSPI','KOSDAQ'].map(index=>({
     code:'__'+index,ret:periodReturn(indices.at(-1)[index],indices.at(-1-n)[index]),
   })));
@@ -59,7 +64,8 @@ export function chartSnapshot(hub,indices,days) {
       closes[j-1]=closes[j]*(r.prev/r.close);
     }
     const ret=n=>closes.at(-1-n)>0 ? (bar.close/closes.at(-1-n)-1)*100 : null;
-    if(isOrdinaryShareForRs(code,bar.name)){
+    const meta=listing.get(code);
+    if(comparisons.has(code)||isOrdinaryShareForRs(code,bar.name,meta && {...meta,SECUGRP_NM:meta.secu})){
       for(const [i,{days:n}] of RS_PERIODS.entries()){
         rs[i].push({code,ret:periodReturn(bar.close,closes.at(-1-n))});
       }
@@ -96,14 +102,14 @@ export function chartSnapshot(hub,indices,days) {
     points.push({code,name:bar.name,cap:bar.cap,range:round((hi-lo)/bar.close*100),
       gain:round(ret(5)),turnover:five.reduce((sum,r)=>sum+r.turnover,0)});
   }
-  const ranks=rs.map(percentileRanks);
+  const ranks=rs.map(items=>ranksWithComparisons(items,comparisons));
   const scores=code=>Object.fromEntries(RS_PERIODS.map(({key},i)=>[key,ranks[i].get(code)]));
   for(const [code,stock] of Object.entries(stocks)){
     const values=scores(code);
     stock.strength={...values,rs:compositeRs(values)};
   }
   for(const p of points)p.rs=stocks[p.code].strength.rs;
-  const pools=Object.fromEntries(RS_PERIODS.map(({key},i)=>[key,rs[i]]));
+  const pools=Object.fromEntries(RS_PERIODS.map(({key},i)=>[key,rs[i].filter(x=>!comparisons.has(x.code))]));
   const caps=Object.fromEntries(RS_PERIODS.filter(p=>p.days<=50).map(({key,days:n})=>
     [key,new Map([...days.at(-1-n)].map(([code,bar])=>[code,bar.cap]))]));
   const marketRs={sectors:buildSectorRs(hub.sectors,pools,caps)};

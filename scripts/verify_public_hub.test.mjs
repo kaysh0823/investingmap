@@ -266,3 +266,51 @@ test('signed chart shares the same session only, raw data is preserved',async()=
   portal.date='2026-12-24';
   assert.deepEqual(await read('?basis=common'),original);
 });
+
+test('signed and public RS score mapped receipts and investment companies on the same history',async t=>{
+  const {buildRsSnapshotFromHistory}=await import('../functions/lib/krx_rs_from_history.mjs');
+  const {loadListedShareMeta3557}=await import('../lib/krx_data_sources.mjs');
+  const codes=['950160','950210','094800'];
+  const data=fixture();
+  const sessions=data.sessions;
+  t.mock.method(globalThis,'fetch',async url=>{
+    const q=new URL(url).searchParams;
+    const offset=Number(q.get('offset'));
+    let rows=[];
+    switch(q.get('select')){
+      case 'trade_date': rows=sessions.map(trade_date=>({trade_date})).reverse();break;
+      case 'ticker,close,mcap_won': rows=tickers.map(ticker=>({ticker,close:374,mcap_won:37400}));break;
+      case 'ticker,trade_date,close,mcap_won':
+        rows=q.get('ticker').slice(4,-1).split(',').flatMap(ticker=>
+          sessions.map((trade_date,i)=>({ticker,trade_date,close:100+i,mcap_won:100*(100+i)})));break;
+      case 'trade_date,index_code,close':
+        rows=sessions.flatMap((trade_date,i)=>['KOSPI','KOSDAQ'].map(index_code=>({trade_date,index_code,close:100+i})));break;
+    }
+    return Response.json(rows.slice(offset,offset+Number(q.get('limit'))));
+  });
+  const signed=await buildRsSnapshotFromHistory({url:'https://test.invalid',anonKey:'test'},{
+    listingMeta:loadListedShareMeta3557('data'),sectorGroups:hub.sectors
+  });
+  for(const code of codes){
+    assert.ok(Number.isFinite(signed.quotes[code]?.rs),code);
+    assert.equal(signed.quotes[code].rs,data.stocks[code].strength.rs);
+  }
+});
+
+test('ranking history follows shared sessions only and preserves signed live and later prices',async()=>{
+  const {alignRankingHistory}=await import('../functions/lib/ranking_basis.mjs');
+  const market=fixture();
+  for(const weighting of ['cap','equal']){
+    const sectors=market.modes[weighting].rows;
+    const payload={weighting,sectors};
+    for(const period of ['daily','weekly','monthly']){
+      payload[period]=[{date:'2099-01-01',returns:[]},...market.modes[weighting][period].map(r=>({...r,returns:[]}))];
+    }
+    alignRankingHistory(payload,market,market.date);
+    for(const period of ['daily','weekly','monthly']){
+      assert.deepEqual(payload[period][0].returns,[]);
+      assert.deepEqual(payload[period][1].returns,[]);
+      assert.deepEqual(payload[period].slice(2),market.modes[weighting][period].slice(1));
+    }
+  }
+});
