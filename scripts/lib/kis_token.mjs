@@ -33,15 +33,51 @@ export async function sharedToken(env,issue,invalid){
     if(state.box){
       const token=c.open(state.box);
       console.log('KIS shared token reused');
-      return {token,version:state.version};
+      return {token,version:state.version,expires:state.expires};
     }
     if(state.lease){
       const {token,expires}=await issue();
       const {version}=await call({op:'save',lease:state.lease,box:c.seal(token),expires});
       console.log('KIS shared token renewed');
-      return {token,version};
+      return {token,version,expires};
     }
     await sleep(2000);
   }
   throw Error('KIS refresh busy');
+}
+
+async function issue(env){
+  const res=await fetch('https://openapi.koreainvestment.com:9443/oauth2/tokenP',{
+    method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),
+    headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({grant_type:'client_credentials',appkey:env.KIS_APP_KEY,appsecret:env.KIS_APP_SECRET})
+  });
+  const j=await res.json().catch(()=>({}));
+  if(!res.ok||!j.access_token)throw Error('KIS token failed ('+res.status+')');
+  const expires=j.access_token_token_expired
+    ? Date.parse(j.access_token_token_expired.replace(' ','T')+'+09:00')/1000
+    : Math.floor(Date.now()/1000)+Number(j.expires_in);
+  if(!Number.isSafeInteger(expires))throw Error('Missing KIS expiry');
+  return {token:j.access_token,expires};
+}
+
+export function tokenProvider(env){
+  let current,inFlight;
+  async function load(){
+    for(let i=0;i<3;i++){
+      try{
+        return await sharedToken(env,()=>issue(env),current?.version);
+      }catch(e){
+        if(i===2||/HTTP 404/.test(e.message))throw e;
+        // Always recheck the lease, even after a lost response to a successful save.
+        await sleep(2500);
+      }
+    }
+  }
+  return async rejected=>{
+    if(current&&rejected!==current.token&&current.expires>Date.now()/1000+120)return current.token;
+    inFlight??=load().finally(()=>{inFlight=null;});
+    current=await inFlight;
+    return current.token;
+  };
 }

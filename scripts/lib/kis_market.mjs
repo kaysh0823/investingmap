@@ -1,4 +1,5 @@
-import { issueKisToken, KIS_BASE_URL } from '../../functions/lib/kis_credit_balance.mjs';
+import { tokenProvider } from './kis_token.mjs';
+import { KIS_BASE_URL } from '../../functions/lib/kis_credit_balance.mjs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { kstYmd } from '../../functions/lib/krx_session.mjs';
 
@@ -30,10 +31,10 @@ export function combine(early,late) {
   return {...early,volume:late.volume,turnover_won:late.turnover_won};
 }
 export function client(env) {
-  let auth, next=0;
+  const auth=tokenProvider(env);
+  let next=0;
   async function request(path,tr_id,params) {
-    auth ??= issueKisToken(env);
-    const token=await auth;
+    let token=await auth();
     for(let i=0;i<5;i++){
       // Share the account with tradingKRX. Do not use the full 18 TPS allowance.
       await wait(Math.max(0,next-Date.now()));
@@ -44,6 +45,7 @@ export function client(env) {
           headers:{authorization:'Bearer '+token,appkey:env.KIS_APP_KEY,appsecret:env.KIS_APP_SECRET,custtype:'P',tr_id}});
         const json=await response.json();
         if(response.ok && json.rt_cd==='0')return json;
+        if(json.msg_cd==='EGW00123' && attempt===0){token=await auth(token);continue;}
         if(json.msg_cd!=='EGW00201' && response.status!==429 && response.status<500)
           throw Error('KIS rejected '+tr_id+' '+json.msg_cd);
       }catch(e){if(i===4||e.message.startsWith('KIS rejected'))throw e}

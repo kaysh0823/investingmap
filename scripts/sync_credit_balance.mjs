@@ -1,3 +1,4 @@
+import {tokenProvider} from './lib/kis_token.mjs';
 /**
  * Sync per-ticker credit loan balance (KIS FHPST04760000) → Supabase stock_credit_balance.
  * credit_ratio (신용잔고율) = loan amount / same-day mcap_won from stock_price_history.
@@ -15,7 +16,6 @@ import { loadEnv, sleep } from './lib/foreign_ratio_supabase.mjs';
 import {
   attachCreditRatio,
   fetchKisCreditHistory,
-  issueKisToken,
 } from '../functions/lib/kis_credit_balance.mjs';
 
 const UPSERT_BATCH = 1000;
@@ -168,7 +168,8 @@ async function main() {
     `Sync credit balance → Supabase: ${tickers.length} tickers × ${args.pages} page(s)`
       + `${args.dryRun ? ' (dry-run)' : ''}`,
   );
-  const token = await issueKisToken(env);
+  const token = tokenProvider(env);
+  await token();
 
   let lastStart = 0;
   const throttle = async () => {

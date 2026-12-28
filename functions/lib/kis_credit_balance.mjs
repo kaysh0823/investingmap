@@ -31,39 +31,7 @@ function ymdToDash(ymd) {
   return s.length === 8 ? `${s.slice(0, 4)}-${s.slice(4, 6)}-${s.slice(6, 8)}` : null;
 }
 
-/**
- * @param {{ KIS_APP_KEY?: string, KIS_APP_SECRET?: string }} env
- * @returns {Promise<string>} access token (valid ~24h; KIS throttles reissue to 1/min)
- */
-export async function issueKisToken(env, attempt = 0) {
-  let res;
-  try {
-    res = await fetch(`${KIS_BASE_URL}/oauth2/tokenP`, {
-    signal: AbortSignal.timeout(20000), redirect: 'error',
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      grant_type: 'client_credentials',
-      appkey: env.KIS_APP_KEY,
-      appsecret: env.KIS_APP_SECRET,
-    }),
-  });
-  } catch (error) {
-    if (attempt >= 2) throw error;
-    await sleep(61000);
-    return issueKisToken(env, attempt+1);
-  }
-  const json = await res.json().catch(() => ({}));
-  if (!json.access_token) {
-    // EGW00133: token reissue is limited to once per minute.
-    if (attempt < 2 && (json.error_code === 'EGW00133' || /1분당 1회/.test(json.error_description || ''))) {
-      await sleep(61000);
-      return issueKisToken(env, attempt + 1);
-    }
-    throw new Error(`KIS token failed (${res.status}): ${json.error_description || json.msg1 || ''}`);
-  }
-  return json.access_token;
-}
+
 
 /**
  * KIS row → stock_credit_balance fields (credit_ratio filled later from mcap).
@@ -96,13 +64,14 @@ export async function fetchKisCreditPage(env, token, ticker, stlmYmd, attempt = 
     fid_input_iscd: ticker,
     fid_input_date_1: stlmYmd,
   });
+  const access=typeof token==='function'?await token():token;
   let res;
   let json = {};
   try {
     res = await fetch(`${KIS_BASE_URL}${CREDIT_PATH}?${q}`, {
       headers: {
         'Content-Type': 'application/json; charset=utf-8',
-        authorization: `Bearer ${token}`,
+        authorization: `Bearer ${access}`,
         appkey: env.KIS_APP_KEY,
         appsecret: env.KIS_APP_SECRET,
         tr_id: CREDIT_TR_ID,
@@ -118,6 +87,11 @@ export async function fetchKisCreditPage(env, token, ticker, stlmYmd, attempt = 
     throw err;
   }
   if (res.ok && json.rt_cd === '0') return Array.isArray(json.output) ? json.output : [];
+  if(json.msg_cd==='EGW00123' && attempt===0 && typeof token==='function'){
+    await token(access);
+    await sleep(350);
+    return fetchKisCreditPage(env, token, ticker, stlmYmd, attempt+1);
+  }
   const throttled = json.msg_cd === 'EGW00201' || res.status === 429 || res.status >= 500;
   if (throttled && attempt < 6) {
     await sleep(500 * (attempt + 1));
