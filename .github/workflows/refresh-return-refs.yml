@@ -54,10 +54,13 @@ jobs:
           REFRESH_HUB_SNAPSHOTS: '1'
         run: |
           node scripts/build_hub_rs_snapshot.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
-          node scripts/build_hub_return_refs.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
+          node scripts/build_hub_return_refs.mjs --guard-today --require-date="$(TZ=Asia/Seoul date +%Y%m%d)" >> "$RUNNER_TEMP/private-run.log" 2>&1
           node scripts/build_hub_sector_returns.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
           node scripts/build_hub_volatility_snapshot.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
           node scripts/build_hub_bb_score.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
+
+          node scripts/sync_kis_private.mjs valuation --from-refs >> "$RUNNER_TEMP/private-run.log" 2>&1
+          node scripts/build_hub_valuation_snapshot.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
 
       - name: Publish snapshots to private DB
         env:

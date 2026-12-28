@@ -99,7 +99,7 @@ function publicModel(url){
     case '/data/hub_index.json':return hub;
     case '/data/search_index.json':return Object.values(hub.sectors).flatMap(s=>s.companies.map(c=>({t:c.ticker,k:c.name,e:c.nameEn,m:c.mcapWon,s:c.sectorId})));
     case '/data/hub_sector_returns.json':return base;
-    case '/data/hub_volatility_snapshot.json':return {recentDd:base.anchorDd,quotes:Object.fromEntries(data.points.map(p=>[p.code,{mcap:p.cap,rangeVol5:p.range/100}]))};
+    case '/data/hub_volatility_snapshot.json':return {recentDd:base.anchorDd,quotes:data.rangeQuotes??Object.fromEntries(data.points.map(p=>[p.code,{mcap:p.cap,rangeVol5:p.range/100}]))};
     case '/api/hub_sector_rankings':return {...base,...mode,sectors:mode.rows.map(r=>({id:r.id,...catalog[r.id].meta}))};
     case '/api/hub_sectors':return {...base,sectors:Object.fromEntries(mode.rows.map(r=>[r.id,{mcapWon:r.cap,listingCount:r.count,
       ...Object.fromEntries([1,5,20,50,120,200].map((p,i)=>['return'+p+'dPct',r.returns[i]]))}]))};

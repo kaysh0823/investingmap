@@ -1,11 +1,20 @@
+import {readFileSync} from 'node:fs';
 import { kstYmdDash, kstDateParts } from '../functions/lib/krx_session.mjs';
 import { client, database, flowRows, number } from './lib/kis_market.mjs';
 
 const mode=process.argv[2];
 const db=database(process.env),api=client(process.env);
 const today=kstYmdDash();
+// A delayed closing job may run after midnight. Use the guarded history tip.
+let valuationDay=today;
+if(mode==='valuation' && process.argv.includes('--from-refs')){
+  const tip=JSON.parse(readFileSync(new URL('../data/hub_return_refs.json',import.meta.url),'utf8')).recentDd;
+  if(!/^\d{8}$/.test(tip))throw Error('Missing valuation session');
+  valuationDay=tip.slice(0,4)+'-'+tip.slice(4,6)+'-'+tip.slice(6);
+  if(valuationDay>today)throw Error('Future valuation session');
+}
 const date=mode==='flow' ? (await db.read('stock_price_history?ticker=eq.005930&select=trade_date&trade_date=gte.'+
-  new Date(Date.now()-10*86400000).toISOString().slice(0,10)+'&order=trade_date.desc'))[0]?.trade_date : today;
+  new Date(Date.now()-10*86400000).toISOString().slice(0,10)+'&order=trade_date.desc'))[0]?.trade_date : mode==='valuation' ? valuationDay : today;
 if(!date)throw Error('Missing KIS anchor');
 const {hour,minute}=kstDateParts(new Date());
 if(mode==='foreign' && hour*100+minute<1535){
@@ -13,6 +22,7 @@ if(mode==='foreign' && hour*100+minute<1535){
 }
 const bars=await db.read('stock_price_history?trade_date=eq.'+date+'&order=ticker');
 if(!bars.length){
+  if(mode==='valuation' && process.argv.includes('--from-refs'))throw Error('Missing guarded close');
   console.log('No new trading session; retaining prior data');
   process.exit(0);
 }

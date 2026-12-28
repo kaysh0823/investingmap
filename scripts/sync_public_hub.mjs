@@ -56,7 +56,7 @@ async function run(){
       const {date:prev,chartsVersion,fx}=await current.json();
       previousFx=fx;
       check(date>=prev,'Older data');
-      if(chartsVersion===3&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
+      if(chartsVersion===4&&date===prev&&!process.argv.includes('--refresh')&&!process.argv.includes('--force'))return;
     }
   }
   // Keep OHLC, market cap and turnover for the rolling chart windows.
@@ -104,9 +104,17 @@ async function run(){
   check(Object.values(charts.candles).filter(b=>b.length===21&&b.at(-1).o>0).length>500&&
     Object.keys(charts.quotes).length>1500,'Incomplete volatility data');
   check(Object.values(data.stocks).filter(s=>s.activity[50]).length>500,'Incomplete activity windows');
+  // The home scatter and industry distributions must use the same observations.
+  data.rangeQuotes=Object.fromEntries(Object.keys(data.stocks)
+    .filter(code=>charts.quotes[code])
+    .map(code=>{
+      const {mcap,rangeVol5}=charts.quotes[code];
+      return [code,{mcap,rangeVol5}];
+    }));
+  check(Object.keys(data.rangeQuotes).length>500,'Incomplete public range coverage');
   charts.priceTail=extendPrices(readPriceSeed(),data,indices,days,prior);
   data.fx=await publicFx(previousFx);
-  data.chartsVersion=3;
+  data.chartsVersion=4;
   const chartBody=JSON.stringify(charts);
   const body=JSON.stringify(data);
   console.log('Verified chart inputs',data.points.length,body.length);

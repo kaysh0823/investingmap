@@ -270,8 +270,8 @@
     var lblLo = thLabel('th-52lo', '52W Lo');
     var lblLast = thLabel('th-last', '');
     var lblMcap = thLabel('th-mcap', '');
-    var lblPer = thLabel('th-per', 'PER');
-    var lblPbr = thLabel('th-pbr', 'PBR');
+    var lblPer = 'PER FY';
+    var lblPbr = document.documentElement.lang === 'en' ? 'PBR FY (est.)' : 'PBR FY (추정)';
     var lblPos = thLabel('th-position', '');
     var lblRs = thLabel('th-rs', 'RS');
     var lbl1d = thLabel('th-chg1d', '1D');

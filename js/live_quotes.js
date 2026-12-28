@@ -10,6 +10,7 @@
   var POSITION_FALLBACK_EN = '52W Range';
   var RS_FALLBACK = 'RS';
   var rsSnapshot = null;
+  var rsLoadedAt = 0;
   var rsSnapshotPromise = null;
   /** @type {{kospiRs?: number, kosdaqRs?: number}|null} */
   var momentumIndices = null;
@@ -106,7 +107,7 @@
   }
 
   function loadRsSnapshot() {
-    if (rsSnapshot) return Promise.resolve(rsSnapshot);
+    if (rsSnapshot && Date.now() - rsLoadedAt < 60000) return Promise.resolve(rsSnapshot);
     if (!rsSnapshotPromise) {
       rsSnapshotPromise = fetch(rsSnapshotUrl(), { cache: 'default', credentials: 'same-origin' })
         .then(function (r) {
@@ -128,8 +129,11 @@
             });
         })
         .catch(function () {
-          rsSnapshot = { quotes: {} };
-          return rsSnapshot;
+          return rsSnapshot || { quotes: {} };
+        })
+        .finally(function () {
+          rsLoadedAt = Date.now();
+          rsSnapshotPromise = null;
         });
     }
     return rsSnapshotPromise;
@@ -307,8 +311,8 @@
       } catch (e) {}
     }
     var badge = formatReturnMetaBadge(lang);
-    var badgeRe = /\s*·\s*(기준|Basis)\s*·\s*\d{4}-\d{2}-\d{2}\s*·\s*(live|마감|closed)\s*$/;
-    var ids = ['heatmap-hint', 'momentum-hint', 'volatility-hint'];
+    var badgeRe = /\s*·\s*(?:기준|Basis|Syncing…|동기화 중…)[\s\S]*$/;
+    var ids = ['heatmap-hint', 'momentum-hint'];
     for (var i = 0; i < ids.length; i++) {
       var el = document.getElementById(ids[i]);
       if (!el) continue;
