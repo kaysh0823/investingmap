@@ -59,11 +59,20 @@ const versionCache = new Map();
  * @param {string} relPath e.g. 'js/live_quotes.js'
  * @returns {string} sha1 hex first 8 chars
  */
+export function signedQuotesSource() {
+  const read = name => fs.readFileSync(path.join(ROOT, name), 'utf8');
+  const dart = JSON.parse(read('scripts/lib/public_dart.json'));
+  return '(function(){\n'+read('js/fiscal_basis.js')+'\nconst dart='+JSON.stringify(dart)+';\n'+
+    'window.InvestingMapFiscal={year:dart.year,quote:fiscalQuote.bind(null,dart)};})();\n'+read('js/live_quotes.js');
+}
+
 export function assetVersion(relPath) {
   const norm = String(relPath || '').replace(/\\/g, '/').replace(/^\.\//, '');
   if (versionCache.has(norm)) return versionCache.get(norm);
   const abs = path.join(ROOT, norm);
-  const buf = fs.readFileSync(abs);
+  const buf = norm === 'js/live_quotes.js'
+    ? signedQuotesSource()
+    : fs.readFileSync(abs);
   const hash = crypto.createHash('sha1').update(buf).digest('hex').slice(0, 8);
   versionCache.set(norm, hash);
   return hash;

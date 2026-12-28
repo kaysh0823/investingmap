@@ -44,7 +44,8 @@ assert.equal(ui.rangeForInterval('daily'), '2y', 'daily default range');
 assert.equal(ui.rangeForInterval('weekly'), '5y', 'weekly default range');
 // The five panels are panes of one v5 chart. That is what makes their x axes
 // line up, so guard both the version we load and the single-chart structure.
-assert.match(source, /lightweight-charts@5[\d.]*\/dist\//, 'must load the v5 standalone build');
+assert.ok(source.includes("'/public/layout/lwc.js'"));
+assert.match(JSON.parse(fs.readFileSync(path.join(ROOT,'node_modules/lightweight-charts/package.json'))).version, /^5\./, 'must load the v5 standalone build');
 for (const removed of [
   'addCandlestickSeries',
   'addLineSeries',

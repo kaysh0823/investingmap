@@ -8,6 +8,7 @@ import { dirname, join, relative } from 'path';
 import { fileURLToPath } from 'url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+import { signedQuotesSource } from './asset_versions.mjs';
 const srcDir = join(root, 'js');
 const distDir = join(root, 'dist', 'js');
 
@@ -51,7 +52,8 @@ for (const rel of srcRels) {
   if (!distRels.has(rel)) continue;
   const a = join(srcDir, rel);
   const b = join(distDir, rel);
-  if (sha256(a) !== sha256(b)) mismatched.push(rel);
+  const expected = rel === 'live_quotes.js' ? createHash('sha256').update(signedQuotesSource()).digest('hex') : sha256(a);
+  if (expected !== sha256(b)) mismatched.push(rel);
 }
 
 if (missing.length || mismatched.length || extra.length) {

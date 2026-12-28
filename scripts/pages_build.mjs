@@ -12,7 +12,7 @@ import {publicNetworks} from '../functions/lib/public_hub.mjs';
 import { dirname, join } from 'path';
 import { fileURLToPath } from 'url';
 
-import { stampAssetVersions } from './asset_versions.mjs';
+import { signedQuotesSource, stampAssetVersions } from './asset_versions.mjs';
 
 const repo = join(dirname(fileURLToPath(import.meta.url)), '..');
 const out = join(repo, 'dist');
@@ -119,6 +119,7 @@ for (const dir of rootDirs.filter((name) => !ALWAYS_DIRS.includes(name))) {
   }
 }
 
+fs.writeFileSync(join(out,'js/live_quotes.js'),signedQuotesSource());
 buildLayouts(repo,out);
 console.log('OK pages build -> dist/');
 console.log('  files:', rootFiles.join(', '));

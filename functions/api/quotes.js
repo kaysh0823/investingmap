@@ -105,6 +105,7 @@ function mapSupabaseRow(row, snapQuote = null) {
   const snapRs200 = snapQuote ? numOrNull(snapQuote.rs200) : null;
 
   return {
+    asOf: row.as_of,
     last: numOrNull(row.last),
     prevClose: numOrNull(row.prev_close),
     open: numOrNull(row.session_open),

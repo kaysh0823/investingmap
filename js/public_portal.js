@@ -68,9 +68,12 @@ const ready=request('/public/market.json').then(r=>r.json()).then(snapshot=>{
   window.InvestingMapMarketRs=data.marketRs;
   const syncCopy=()=>{
     const en=!ko();
+    if(!$('quotes-asof'))return;
     $('quotes-asof').textContent=data.date+(en?' close · Public data':' 종가 · 공공데이터');
-    document.querySelector('.header-actions [data-login]').textContent=en?'Sign in':'로그인';
+    const button=document.querySelector('.header-actions [data-login]');
+    if(button)button.textContent=en?'Sign in':'로그인';
     const note=$('public-source');
+    if(!note)return;
     if(!note.dataset.ko)note.dataset.ko=note.innerHTML;
     note.innerHTML=en?'Source · Financial Services Commission <a href="https://www.data.go.kr/data/15094808/openapi.do">Stock prices</a> and <a href="https://www.data.go.kr/data/15094807/openapi.do">indices</a> (KRX) · KOGL Type 1 · Processed by Investing Map':note.dataset.ko;
     if(data.fx?.source==='ECB'&&en)note.append(' · USD conversion via ECB EUR reference rates ('+data.fx.date+')');
@@ -81,7 +84,7 @@ const ready=request('/public/market.json').then(r=>r.json()).then(snapshot=>{
   syncCopy();
   new MutationObserver(syncCopy).observe(document.documentElement,{attributes:true,attributeFilter:['lang']});
 }).catch(err=>{
-  $('quotes-asof').textContent='공개 종가 갱신 대기 중';throw err;
+  if($('quotes-asof'))$('quotes-asof').textContent='공개 종가 갱신 대기 중';throw err;
 });
 function top(key,rows=stocks){
   return rows.filter(c=>Number.isFinite(c[key])).sort((a,b)=>b[key]-a[key]).slice(0,20).map((c,i)=>({...c,rank:i+1}));

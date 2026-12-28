@@ -82,7 +82,7 @@ export function buildLayouts(repo,out){
     d.body.insertAdjacentHTML('beforeend','<script src="/public/layout/info.js"></script>');
     write('info-'+name+'.txt',d.toString());
   }
-  write('info.js',read('js/geo_footer.js')+'\n'+Object.entries(info).map(([name,code])=>"if(document.body.dataset.info==='"+name+"'){(function(){\n"+code+"\ndocument.getElementById('theme-toggle').onclick=toggleTheme;document.getElementById('lang-toggle').onclick=toggleLang;})();}").join('\n'));
+
   for(const [id,sector] of Object.entries(sectors)){
     const {ko,en,shortKo,shortEn,icon,map}=sector.meta;
     const slug=map.split('/korea_')[1].replace('_map.html','');
@@ -131,8 +131,9 @@ export function buildLayouts(repo,out){
       ${tail}
     })(publicData,publicSession);
   })();`;
+  write('info.js',bundle(['geo_footer','global_search','desktop_sidebar_nav','global_bottom_nav'],'\n'+Object.entries(info).map(([name,code])=>"if(document.body.dataset.info==='"+name+"'){(function(){\n"+code+"\ndocument.getElementById('theme-toggle').onclick=toggleTheme;document.getElementById('lang-toggle').onclick=toggleLang;})();}").join('\n')));
   write('home.js',bundle(['sector_weighting','hub_dashboard','hub_range_scatter','hub_trend_chart','hub_sector_rankings','im_collapsible',...shared],
     labels.replace("imInitialLang('en')","imInitialLang('ko')")+
     "\ndocument.getElementById('theme-toggle').onclick=toggleTheme;document.getElementById('lang-toggle').onclick=toggleLang;"));
-  write('map.js',bundle([...shared,'sector_editorial_data','map_editorial','map_i18n','map_cross_sector','map_filter_ux','sector_nav','map_mobile_table','map_mobile_ux','map_heatmap','turnover_radius','rs_color_scale','map_momentum','map_supply_matrix','map_volatility_candles','map_volatility','map_perfcalendar_years','map_perfcalendar','map_valuation','map_netmap'], 'const translations='+JSON.stringify(translations)+',seedRanges='+JSON.stringify({date:prices.date,ranges})+',dart='+JSON.stringify(dart)+';\n'+read('js/public_industry.js')));
+  write('map.js',bundle(['fiscal_basis',...shared,'sector_editorial_data','map_editorial','map_i18n','map_cross_sector','map_filter_ux','sector_nav','map_mobile_table','map_mobile_ux','map_heatmap','turnover_radius','rs_color_scale','map_momentum','map_supply_matrix','map_volatility_candles','map_volatility','map_perfcalendar_years','map_perfcalendar','map_valuation','map_netmap'], 'const translations='+JSON.stringify(translations)+',seedRanges='+JSON.stringify({date:prices.date,ranges})+',dart='+JSON.stringify(dart)+';\n'+read('js/public_industry.js')));
 }

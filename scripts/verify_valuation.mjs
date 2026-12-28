@@ -14,6 +14,30 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+// Exercise the same generated script that the signed maps load.
+{
+  const { signedQuotesSource } = await import('./asset_versions.mjs');
+  const { runInNewContext } = await import('node:vm');
+  const window = {};
+  runInNewContext(signedQuotesSource(), { window });
+  const { rows } = JSON.parse(fs.readFileSync(path.join(ROOT,'scripts/lib/public_dart.json')));
+  const [ticker, [, , eps, equity]] = Object.entries(rows).find(([, row]) => row[2] > 0 && row[3] > 0);
+  const company = { ticker };
+  const merge = window.InvestingMapLiveQuotes.mergeCompanies;
+  const dates = { [ticker]: '2026-01-05T16:00:00Z' };
+  for (const scale of [1, 2]) {
+    merge([company], { [ticker]: { last: eps * 8 * scale, mcapWon: equity * scale, per: 999, pbr: 999 } }, dates);
+    assert.equal(company.per, 8 * scale);
+    assert.equal(company.pbr, scale);
+    assert.equal(company.per, company.fiscalQuote.perFy);
+    assert.equal(company.pbr, company.fiscalQuote.pbrFy);
+    assert.equal(company.fiscalQuote.date, '2026-01-06');
+  }
+  merge([company], {}, dates);
+  assert.equal(company.per, null);
+  assert.equal(company.pbr, null);
+  assert.equal(company.fiscalQuote, null);
+}
 const SNAPSHOT = path.join(ROOT, 'data', 'hub_valuation_snapshot.json');
 const REFS = path.join(ROOT, 'data', 'hub_return_refs.json');
 const HEADERS = path.join(ROOT, '_headers');
