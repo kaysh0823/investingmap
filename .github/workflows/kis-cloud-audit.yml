@@ -3,8 +3,8 @@ on:
   workflow_dispatch:
   schedule:
     # UTC. The script also checks the absolute end date.
-    - cron: '45 4,6,8,10,12,14,16,18,20,22 28 12 *'
-    - cron: '45 0,2,4,5,7,9 29 12 *'
+    - cron: '45 10,12,14,16,18,20,22 28 12 *'
+    - cron: '45 0,2,4,5,7,9,11,13 29 12 *'
 permissions:
   contents: read
   actions: read

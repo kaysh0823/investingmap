@@ -33,7 +33,7 @@ export async function vault(db, req) {
       return reply({start:grant.next_ms-gap*5,gap,count:5,server:Date.now()});
     }
     if(op==='observe'){
-      if(now>Date.parse('2026-12-29T16:30:00+09:00')/1000||!/^\d{6,16}-\d{1,4}-\d{1,7}$/.test(batch)||
+      if(now>Date.parse('2026-12-29T21:27:12+09:00')/1000||!/^\d{6,16}-\d{1,4}-\d{1,7}$/.test(batch)||
          !Array.isArray(rows)||!rows.length||rows.length>100||
          !rows.every(a=>Array.isArray(a)&&a.length===4&&Number.isSafeInteger(a[0])&&
            /^(token|other|[A-Z0-9]{5,16})$/.test(a[1])&&Number.isInteger(a[2])&&

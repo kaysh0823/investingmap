@@ -3,7 +3,7 @@ import {planSession} from './lib/history_recovery.mjs';
 import {database} from './lib/kis_market.mjs';
 const env=process.env,db=database(env),url='https://www.investingmap.kr/kis-report';
 const headers={'X-Site-Check':env.SITE_CHECK_TOKEN};
-const now=Date.now(),start=Date.parse('2026-12-28T13:30:00+09:00'),end=start+86400000;
+const now=Date.now(),start=Date.parse('2026-12-28T18:27:12+09:00'),end=start+86400000;
 const checks=[];
 let failed=false;
 function check(message,ok=true){
@@ -18,6 +18,8 @@ async function query(path,opts={}){
 async function run(){
   if(now>end+6*3600000)return;
   const r=await query(url,{headers});
+  if(r.start!==start||r.end!==end)throw Error('Window mismatch');
+  check('구버전 종료 후 제한 응답 '+r.settled.limited+'건 · 초당 최대 '+r.settled.peak+'건',!r.settled.limited&&r.settled.peak<=15);
   check('토큰 저장소 갱신 '+(r.version-1)+'회 · 발급 요청 '+r.total.tokens+'회 · 성공 응답 '+r.total.issued+'회',r.total.issued===r.total.tokens);
   check('호출 제한 응답 '+r.total.limited+'건 · 초당 최대 '+r.total.peak+'건',!r.total.limited&&r.total.peak<=15);
   check('오류 응답 및 통신 실패 '+r.total.errors+'건 (재시도 전 포함)',!r.total.errors);
@@ -26,7 +28,7 @@ async function run(){
     try{
       const runs=[];
       for(let page=1;page<=6;page++){
-        const response=await query('https://api.github.com/repos/'+env.GITHUB_REPOSITORY+'/actions/runs?per_page=100&page='+page+'&created=%3E%3D2026-12-28T04:30:00Z',{headers:{Authorization:'Bearer '+env.GH_TOKEN}});
+        const response=await query('https://api.github.com/repos/'+env.GITHUB_REPOSITORY+'/actions/runs?per_page=100&page='+page+'&created=%3E%3D2026-12-28T09:27:12Z',{headers:{Authorization:'Bearer '+env.GH_TOKEN}});
         runs.push(...response.workflow_runs);
         if(response.workflow_runs.length<100)break;
       }
@@ -71,6 +73,21 @@ async function run(){
       }
     }
   }catch{check('운영 데이터 대조 미완료',false);}
+  if(now>=Date.UTC(2026,11,29,7)){
+    try{
+      const read=table=>db.read(table+'?trade_date=eq.2026-12-29&order=ticker');
+      const bars=await read('stock_price_history');
+      const indices=await db.read('market_index_daily?trade_date=eq.2026-12-29&select=index_code,close');
+      const invalid=bars.filter(b=>!(b.close>0)||b.volume==null||b.turnover_won==null).length;
+      check('29일 종가 '+bars.length+'종목 · 가격/거래량/거래대금 공란 '+invalid+'건 · 지수 '+indices.length+'개',
+        bars.length>=2700&&!invalid&&['KOSPI','KOSDAQ'].every(k=>indices.some(x=>x.index_code===k&&x.close>0)));
+      if(now>=Date.UTC(2026,11,29,8,30)){
+        const foreign=new Set((await read('stock_foreign_ratio')).filter(x=>x.hold_ratio!=null).map(x=>x.ticker));
+        const missing=bars.filter(x=>!foreign.has(x.ticker)).length;
+        check('29일 외국인 보유율 누락 '+missing+'종목',bars.length>0&&!missing);
+      }
+    }catch{check('29일 운영 데이터 대조 미완료',false);}
+  }
   if(now>=end){
     try{
       const raw=await portal('stock',{basDt:'20261228'});

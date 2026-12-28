@@ -1,7 +1,7 @@
 // Temporary, metadata-only observation. Each fetch attempt gets a separate row.
 import {appendFileSync} from 'node:fs';
 import {join} from 'node:path';
-const end=Date.parse('2026-12-29T13:30:00+09:00');
+const end=Date.parse('2026-12-29T18:27:12+09:00');
 if(process.env.GITHUB_ACTIONS==='true' && process.env.RUNNER_TEMP && Date.now()<end){
   const file=join(process.env.RUNNER_TEMP,'kis-events.ndjson');
   const send=globalThis.fetch;
