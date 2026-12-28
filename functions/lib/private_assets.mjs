@@ -5,12 +5,33 @@ export const files = new Set(['hub_return_refs','hub_rs_snapshot','hub_sector_re
   'hub_volatility_snapshot','hub_valuation_snapshot','hub_bb_score','hub_after_hours',
   'fx_usdkrw'].map(n => '/data/' + n + '.json'));
 
+// UI requests only. Automation and raw snapshot readback always get the original.
+export function commonVolatility(privateData, charts) {
+  const day = String(privateData.recentDd || '').replaceAll('-', '');
+  if (!/^\d{8}$/.test(day) || charts?.date?.replaceAll('-', '') !== day ||
+      charts.source !== 'data.go.kr/15094808+15094807' || !charts.quotes) return null;
+  const count = Object.keys(charts.quotes).length;
+  if (count <= 1500) return null;
+  return { recentDd:day, source:charts.source, indicator:'rangeVol5', count, quotes:charts.quotes };
+}
+
 export async function privateAsset(env, req) {
   const name = new URL(req.url).pathname;
   if (env.PRIVATE_DB && files.has(name)) {
     const {results} = await env.PRIVATE_DB.prepare(
       'SELECT payload,version FROM snapshots WHERE name=? ORDER BY part').bind(name).all();
     if (results.length) {
+      if (name === '/data/hub_volatility_snapshot.json' && new URL(req.url).searchParams.get('basis') === 'common') {
+        const original = JSON.parse(results.map(r=>r.payload).join(''));
+        try {
+          const {results: parts} = await env.PRIVATE_DB.prepare(
+            'SELECT payload FROM snapshots WHERE name=? ORDER BY part').bind(chartsPath).all();
+          const common = parts.length && commonVolatility(original, JSON.parse(parts.map(r=>r.payload).join('')));
+          if (common) return Response.json(common);
+        } catch {
+          // A missing portal snapshot must not prevent the signed view from loading.
+        }
+      }
       const etag = '"' + results[0].version + '"';
       if (req.headers.get('If-None-Match') === etag) return new Response(null,{status:304,headers:{etag}});
       return new Response(req.method === 'HEAD' ? null : results.map(r=>r.payload).join(''),

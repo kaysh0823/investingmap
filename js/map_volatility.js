@@ -10,6 +10,7 @@
   var observedEl = null;
   var resizeTimer = null;
   var snapshotCache = null;
+  var snapshotLoadedAt = 0;
   var snapshotLoading = null;
   var COLOR_MODES = ['pctb', 'rs', 'chg'];
   var COLOR_MODE_STORAGE = 'im_vol_cmode';
@@ -438,25 +439,13 @@
       var basis = lang === 'en' ? 'Basis' : '기준';
       text = basis + ' ' + dash + ' · ' + labels.basisDaily;
     }
-    try {
-      if (global.InvestingMapReturnsBadge && global.InvestingMapReturnsBadge.format && dash) {
-        global.InvestingMapReturnsBadge.remember({
-          anchorDd: String(snapshot.recentDd || '').replace(/-/g, ''),
-          numeratorMode: 'official',
-          sessionOpen: false,
-          regularSession: false,
-          asOf: snapshot.asOf || null,
-          dataVersion: snapshot.recentDd || null,
-        });
-      }
-    } catch (e0) {}
+    // The distribution owns its date. Never overwrite the live return anchor.
     var hint = document.getElementById('volatility-hint');
     if (!hint) return;
     var badgeRe = /\s*·\s*(기준|Basis)[\s\S]*$/;
-    var base = String(hint.getAttribute('data-im-hint-base') || hint.textContent || '')
+    var base = String(hint.textContent || '')
       .replace(badgeRe, '')
       .trim();
-    if (!hint.getAttribute('data-im-hint-base')) hint.setAttribute('data-im-hint-base', base);
     hint.textContent = text ? (base ? base + ' · ' + text : text) : base;
   }
 
@@ -577,14 +566,15 @@
   function snapshotUrl() {
     try {
       var origin = global.location && global.location.origin ? global.location.origin : '';
-      return origin + '/data/hub_volatility_snapshot.json';
+      return origin + '/data/hub_volatility_snapshot.json?basis=common';
     } catch (e) {
-      return '/data/hub_volatility_snapshot.json';
+      return '/data/hub_volatility_snapshot.json?basis=common';
     }
   }
 
   function loadSnapshot() {
-    if (snapshotCache) return Promise.resolve(snapshotCache);
+    // Tabs can stay open across the closing batch. Revalidate on subsequent renders.
+    if (snapshotCache && Date.now() - snapshotLoadedAt < 60000) return Promise.resolve(snapshotCache);
     if (snapshotLoading) return snapshotLoading;
     snapshotLoading = fetch(snapshotUrl())
       .then(function (res) {
@@ -592,6 +582,7 @@
         return res.json();
       })
       .then(function (data) {
+        snapshotLoadedAt = Date.now();
         snapshotCache = data;
         snapshotLoading = null;
         return data;

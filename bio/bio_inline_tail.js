@@ -398,6 +398,7 @@
     }
 
     function renderTable() {
+      syncSortHeader();
       const t = T[lang];
       let data = bioCompanies().filter(c => {
         if (window.InvestingMapLiveQuotes && InvestingMapLiveQuotes.shouldHideFromTable && InvestingMapLiveQuotes.shouldHideFromTable(c)) return false;

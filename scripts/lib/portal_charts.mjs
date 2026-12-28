@@ -1,6 +1,6 @@
 import {buildPerfCalendarSampleDates} from '../../functions/lib/sector_perf_calendar.mjs';
 import {isOrdinaryShareForRs} from '../../functions/lib/krx_rs.mjs';
-import {rangeVolFraction} from '../../lib/range_vol.mjs';
+import {volatilityQuote} from '../../lib/volatility_quote.mjs';
 import {iso} from './portal_hub.mjs';
 
 const round=v=>Math.round(v*1e5)/1e5;
@@ -54,14 +54,10 @@ export function publicCharts(data,indices,days,history){
       close=r.prev*scale;
     }
     if(stock)candles[code]=bars.slice(-21);
-    const {value,signal}=rangeVolFraction(bars);
-    if(value.at(-1)==null)continue;
-    const sample=bars.slice(-20);
-    const mid=sample.reduce((s,b)=>s+b.c,0)/sample.length;
-    const sd=Math.sqrt(sample.reduce((s,b)=>s+(b.c-mid)**2,0)/sample.length);
-    quotes[code]={mcap:last.cap,close:last.close,rangeVol5:round(value.at(-1)),
-      rangeVol5Sma20:signal.at(-1)==null?null:round(signal.at(-1)),
-      pctB:sample.length===20&&sd>0?round(.5+(last.close-mid)/(4*sd)):null};
+    if(!isOrdinaryShareForRs(code,last.name))continue;
+    const quote=volatilityQuote({mcap:last.cap,market:last.market,
+      highs:bars.map(b=>b.h),lows:bars.map(b=>b.l),closes:bars.map(b=>b.c)});
+    if(quote)quotes[code]=quote;
   }
   return {source:data.source,date:data.date,calendar,candles,quotes};
 }

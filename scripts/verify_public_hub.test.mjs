@@ -144,7 +144,7 @@ test('only reviewed chart assets and projected network routes are public',async(
   }})}};
   const visit=path=>onRequest({request:new Request('https://example.org'+path),env});
   for(const path of [...publicScripts,...publicNetworks])assert.equal((await visit(path)).status,200,path);
-  for(const path of ['/api/supply_matrix','/api/volatility_candles','/api/ticker_perf_calendar','/api/sector_perf_calendar','/data/hub_volatility_snapshot.json','/data/netmap/auto.json','/data/hub_valuation_snapshot.json','/js/live_quotes.js','/public/network/unknown.json']){
+  for(const path of ['/api/supply_matrix','/api/volatility_candles','/api/ticker_perf_calendar','/api/sector_perf_calendar','/data/hub_volatility_snapshot.json','/data/hub_volatility_snapshot.json?basis=common','/data/netmap/auto.json','/data/hub_valuation_snapshot.json','/js/live_quotes.js','/public/network/unknown.json']){
     assert.equal((await visit(path)).status,401,path);
   }
   for(const tab of ['valuation','momentum','netmap','volatility','volatility-candles','perfcalendar','supply-matrix']){
@@ -229,4 +229,40 @@ test('public price and information paths are narrow and keep financial APIs priv
   assert.equal((await visit('/public/prices/0061P0.json')).status,200);
   for(const path of ['/public/prices/all.json','/public/prices/005930.json.txt','/public/layout/home.txt','/api/ticker_ohlc','/api/fx','/about/private'])
     assert.equal((await visit(path)).status,401);
+});
+
+test('published closes must agree across daily snapshots',async()=>{
+  const {assertClosingSession}=await import('./lib/closing_session.mjs');
+  const docs={};
+  for(const name of ['return_refs','rs_snapshot','volatility_snapshot','bb_score','valuation_snapshot','sector_returns']){
+    docs['/data/hub_'+name+'.json']=JSON.stringify(name==='sector_returns'?{refsRecentDd:'2026-12-28'}:{recentDd:'20261228'});
+  }
+  assert.equal(assertClosingSession(docs),'20261228');
+  for(const key of Object.keys(docs)){
+    assert.throws(()=>assertClosingSession({...docs,[key]:JSON.stringify({recentDd:'20261224',refsRecentDd:'20261224'})}));
+  }
+});
+
+test('5D distribution requires adjusted range, 20 valid closes, band width and cap',async()=>{
+  const {volatilityQuote}=await import('../lib/volatility_quote.mjs');
+  const closes=Array.from({length:24},(_,i)=>100+i);
+  const sample={closes,highs:closes.map(c=>c+1),lows:closes.map(c=>c-1),mcap:1000};
+  assert.equal(volatilityQuote(sample).rangeVol5,Math.round(6/123*1e5)/1e5);
+  for(const change of [{closes:closes.slice(-19)},{closes:closes.map(()=>10)},{mcap:0},{lows:closes.map(()=>null)}])
+    assert.equal(volatilityQuote({...sample,...change}),null);
+});
+
+test('signed chart shares the same session only, raw data is preserved',async()=>{
+  const {privateAsset,chartsPath}=await import('../functions/lib/private_assets.mjs');
+  const path='/data/hub_volatility_snapshot.json';
+  const original={recentDd:'20261228',quotes:{privateOnly:{rangeVol5:.12}}};
+  const portal={date:'2026-12-28',source:'data.go.kr/15094808+15094807',
+    quotes:Object.fromEntries(Array.from({length:1600},(_,i)=>[i,{rangeVol5:i/1e4}]))};
+  const env={PRIVATE_DB:{prepare:()=>({bind:name=>({all:async()=>({
+    results:[{payload:JSON.stringify(name===chartsPath?portal:original),version:'1'}]})})})}};
+  const read=async suffix=>(await privateAsset(env,new Request('https://example.org'+path+suffix))).json();
+  assert.deepEqual((await read('?basis=common')).quotes,portal.quotes);
+  assert.deepEqual(await read(''),original);
+  portal.date='2026-12-24';
+  assert.deepEqual(await read('?basis=common'),original);
 });

@@ -42,6 +42,7 @@ jobs:
     timeout-minutes: 90
     outputs:
       slot: ${{ steps.slot.outputs.slot }}
+      published: ${{ steps.publish_close.outcome }}
       collected: ${{ steps.sync_quotes.outputs.sync_exit }}
       transport: ${{ steps.sync_quotes.outputs.kis_transport_failed }}
     concurrency:
@@ -290,32 +291,6 @@ jobs:
           fi
           echo "history_pending=false" >> "$GITHUB_OUTPUT"
 
-      - name: Reprice prior FY fundamentals using the regular close
-        id: sync_valuation
-        if: >
-          steps.fresh.outputs.skip != 'true' &&
-          (steps.slot.outputs.chain_slot == 'post_close') &&
-          (steps.sync_quotes.outputs.history_pending != 'true')
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-          KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
-        run: |
-          set +e
-          node scripts/sync_kis_private.mjs valuation
-          code=$?
-          set -e
-          echo "valuation_exit=$code" >> "$GITHUB_OUTPUT"
-          if [ "$code" -eq 3 ]; then
-            echo "valuation_pending=true" >> "$GITHUB_OUTPUT"
-            echo "::warning::VALUATION_PENDING (exit 3) — continue chain; retry later"
-            exit 0
-          fi
-          if [ "$code" -ne 0 ]; then
-            exit "$code"
-          fi
-          echo "valuation_pending=false" >> "$GITHUB_OUTPUT"
-
       - name: Sync consensus EPS
         id: sync_consensus
         if: >
@@ -382,22 +357,17 @@ jobs:
           node scripts/build_hub_sector_returns.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
           node scripts/build_hub_volatility_snapshot.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
           node scripts/build_hub_bb_score.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
-          # Regular close publishes only guarded price-derived statistics.
-          if [[ "${{ steps.slot.outputs.slot }}" == regular_close ]]; then exit 0; fi
-          set +e
+          # Reprice only after the history source and session guards pass.
+          node scripts/sync_kis_private.mjs valuation --from-refs >> "$RUNNER_TEMP/private-run.log" 2>&1
           node scripts/build_hub_valuation_snapshot.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
-          val_code=$?
-          set -e
-          if [ "$val_code" -ne 0 ]; then
-            echo "::warning::hub_valuation_snapshot build failed (exit $val_code) — continuing"
-          fi
 
       - name: Publish snapshots to private DB
+        id: publish_close
         if: >
           steps.fresh.outputs.skip != 'true' &&
           (steps.slot.outputs.slot == 'regular_close' || steps.slot.outputs.chain_slot == 'post_close') &&
           steps.sync_quotes.outputs.history_pending != 'true' &&
-          steps.refs.outputs.skipped != 'true'
+          steps.refs.outputs.skipped == 'false'
         env:
           SITE_CHECK_TOKEN: ${{ secrets.SITE_CHECK_TOKEN }}
         run: |
@@ -445,14 +415,14 @@ jobs:
           fi
 
       # Surface HISTORY_PENDING / tip-guard skip as a soft failure marker for dashboards.
-      - name: Fail job when post_close still pending
+      - name: Fail job when closing history is still pending
         if: >
           steps.fresh.outputs.skip != 'true' &&
-          steps.slot.outputs.chain_slot == 'post_close' &&
+          (steps.slot.outputs.slot == 'regular_close' || steps.slot.outputs.chain_slot == 'post_close') &&
           (steps.sync_quotes.outputs.history_pending == 'true' ||
            steps.refs.outputs.skipped == 'true')
         run: |
-          echo "::error::post_close incomplete — HISTORY_PENDING or tip/source guard (exit 3 semantics)"
+          echo "::error::Close incomplete — HISTORY_PENDING or tip/source guard (exit 3 semantics)"
           exit 3
 
       - name: Record private KIS request counts
@@ -478,9 +448,14 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           SLOT: ${{ needs.sync.outputs.slot }}
           TRANSPORT: ${{ needs.sync.outputs.transport }}
+          PUBLISHED: ${{ needs.sync.outputs.published }}
           COLLECTED: ${{ needs.sync.outputs.collected }}
         run: |
           hm=$(TZ=Asia/Seoul date +%H%M)
+          # Retry the derived data only. Never collect a second closing quote for this failure.
+          if [[ "$SLOT" == regular_close && "$COLLECTED" == 0 && "$PUBLISHED" != success ]]; then
+            gh workflow run refresh-return-refs.yml --repo "$GITHUB_REPOSITORY" --ref main || echo "::warning::Could not dispatch history retry"
+          fi
           if [[ "$COLLECTED" == 0 && "$hm" -ge 1535 && "$hm" -lt 2030 ]]; then
             gh workflow run sync-foreign-ratio.yml --repo "$GITHUB_REPOSITORY" --ref main
           elif [[ "$SLOT" == regular_close && "$TRANSPORT" == true && "$GITHUB_EVENT_NAME" != workflow_dispatch && "$hm" -ge 1535 && "$hm" -lt 1556 ]]; then
