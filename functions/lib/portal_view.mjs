@@ -78,8 +78,9 @@ form{width:100%}
 #sector-map b,#sector-map strong{display:block;max-width:96%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 #sector-map strong{font-weight:500;font-size:.92em}
 #portal #map-info{font-size:13px;color:#dce9f8;min-height:1.5em}
-#portal .map-key{font-size:12px;color:#a1afc1}
-.map-key i{display:inline-block;width:56px;height:8px;border-radius:3px;background:linear-gradient(90deg,#2376da,#374150,#d2414d)}
+#portal .map-key{display:flex;justify-content:space-between;width:min(420px,100%);font-size:11px;color:#a1afc1;font-variant-numeric:tabular-nums;padding-top:14px;position:relative}
+.map-key::before{content:"";position:absolute;inset:0 0 auto;height:10px;border-radius:4px;background:linear-gradient(90deg,#c62828 0%,#e53935 16.6%,#8e3a3a 33.3%,#2a2e38 50%,#2e7d32 66.6%,#43a047 83.3%,#00c853 100%)}
+.map-key i{font-style:normal}
 
 #portal .sheet,#links{flex:1;min-height:0}
 #portal table{border-spacing:2px;font-size:13px;table-layout:fixed}
@@ -133,7 +134,7 @@ export const portalView = `
 <div id="panels" hidden>
 <section aria-label="섹터 수익률 히트맵">
 <div class="bar"><h2>섹터 수익률 히트맵</h2><div class="controls" id="map-period" role="group" aria-label="히트맵 기간"></div></div>
-<div class="bar"><small>면적 · 섹터 시총 합계　색상 · 기간 수익률</small><div class="map-key">하락 <i></i> 상승</div></div>
+<div class="bar"><small>면적 · 섹터 시총 합계　색상 · 기간 수익률</small><div class="map-key" role="img" aria-label="하락은 빨강, 보합은 회색, 상승은 초록. 범위 ±15%"><i>−15%</i><i>−10%</i><i>−5%</i><i>0%</i><i>+5%</i><i>+10%</i><i>+15%</i></div></div>
 <div id="sector-map"></div><output id="map-info" aria-live="polite"></output>
 </section>
 <section><div class="bar"><h2>섹터 퍼포먼스</h2><small>기간별 정렬 · 섹터 선택 시 추이 보기</small></div>

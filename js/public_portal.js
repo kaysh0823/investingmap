@@ -34,6 +34,19 @@
     if(!Number.isFinite(v))return;
     cell.style.background='rgba('+(v>=0?'210,65,77':'37,118,218')+','+Math.min(.86,.12+Math.sqrt(Math.abs(v))*.14)+')';
   }
+  // Match map_heatmap.js without loading private scripts or D3 on the public page.
+  const mapPalette=['#c62828','#e53935','#8e3a3a','#2a2e38','#2e7d32','#43a047','#00c853'];
+  function mapColor(value){
+    const v=Number.isFinite(value)?value:0;
+    const pos=3+3*Math.sign(v)*Math.pow(Math.min(1,Math.abs(v)/15),0.55);
+    const i=Math.min(5,Math.floor(pos));
+    const rgb=[1,3,5].map(offset=>{
+      const channel=j=>parseInt(mapPalette[j].slice(offset,offset+2),16);
+      return Math.round(channel(i)+(channel(i+1)-channel(i))*(pos-i));
+    });
+    const [r,g,b]=rgb.map(c=>c/255).map(c=>c<=0.03928?c/12.92:((c+0.055)/1.055)**2.4);
+    return {background:'rgb('+rgb.join(', ')+')',color:0.2126*r+0.7152*g+0.0722*b>0.42?'#161b22':'#f0f3f6'};
+  }
   let mapDays=1, pinned=null;
   // Bisect the longer side near half the total cap. Returns never affect geometry.
   function splitMap(rows,x,y,w,h,place){
@@ -53,15 +66,13 @@
     const hint='섹터를 선택하면 시가총액과 수익률을 확인할 수 있습니다.';
     let details=hint;
     const idx=periods.indexOf(mapDays);
-    const peak=Math.max(1,...rows.map(r=>Math.abs(r.returns[idx]||0)));
     splitMap(rows,0,0,root.clientWidth,root.clientHeight,(r,x,y,w,h)=>{
       const tile=document.createElement('button'),name=document.createElement('b'),pct=document.createElement('strong');
-      const v=r.returns[idx],alpha=.2+.7*Math.sqrt(Math.abs(v||0)/peak);
-      const color=!v?'#353f4c':'rgba('+(v>0?'210,65,77':'37,118,218')+','+alpha+')';
+      const v=r.returns[idx];
       const cap=(r.cap/1e12).toLocaleString('ko-KR',{maximumFractionDigits:2});
       const label=r.name+' · 시총 '+cap+'조원 · '+mapDays+'일 '+fmt(v)+' · '+r.count+'종목';
       const font=Math.max(9,Math.min(25,Math.sqrt(w*h)/8,h/3,w/4));
-      Object.assign(tile.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',background:color,fontSize:font+'px'});
+      Object.assign(tile.style,{left:x+'px',top:y+'px',width:w+'px',height:h+'px',...mapColor(v),fontSize:font+'px'});
       name.textContent=r.name;
       pct.textContent=fmt(v);
       tile.append(name);

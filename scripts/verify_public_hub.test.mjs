@@ -126,3 +126,20 @@ test('public heatmap opens first and preserves market-cap area across periods',a
   element('weights').lastElementChild.onclick();
   assert.deepEqual(geometry(),initial);
 });
+
+test('public heatmap uses the signed-in return palette and contrast curve',async()=>{
+  const {runInNewContext}=await import('node:vm');
+  const source=readFileSync('js/public_portal.js','utf8');
+  const chart=readFileSync('js/map_heatmap.js','utf8');
+  const color=runInNewContext(source.slice(source.indexOf('  const mapPalette'),source.indexOf('  let mapDays'))+';mapColor');
+  const palette=JSON.parse(chart.match(/var CHG_RANGE = (\[.*\])/)[1].replaceAll("'",'"'));
+  const exponent=Number(chart.match(/var CONTRAST_EXP = ([\d.]+)/)[1]);
+  const clip=Number(chart.match(/clip: (\d+)/)[1]);
+  for(const v of [-50,-15,-9,-1,0,0.1,2,5,14,15,100]){
+    const x=3+3*Math.sign(v)*Math.min(1,Math.abs(v)/clip)**exponent;
+    const a=Math.floor(x),b=Math.ceil(x);
+    const channels=[1,3,5].map(i=>Math.round(
+      parseInt(palette[a].slice(i,i+2),16)*(1-x+a)+parseInt(palette[b].slice(i,i+2),16)*(x-a)));
+    assert.equal(color(v).background,'rgb('+channels.join(', ')+')');
+  }
+});
