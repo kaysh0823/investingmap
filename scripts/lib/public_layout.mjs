@@ -24,7 +24,7 @@ export function layout(source,id='',slug=''){
     }
     if(body.querySelectorAll('.tab-btn').length!==9)throw Error('Unexpected tab layout '+id);
     d.querySelector('#supply-matrix-root').insertAdjacentHTML('beforebegin','<p class="public-note">공개 종가 기준 · 누적 거래대금과 수익률 비교 <button class="lang-toggle" data-login>외국인·기관 순매수 보기</button></p>');
-    d.querySelector('#valuation-hint').textContent='공개 시가총액 비교 · PER, PBR, PEG와 배당수익률은 로그인 후 제공';
+    d.querySelector('#valuation-hint').textContent='공개 종가와 사업보고서 기준';
     d.querySelector('#th-last').textContent='종가';
   }
   for(const e of body.querySelectorAll('script,iframe,form,noscript,object,embed,template,link,style,.im-seo-snapshot-note'))e.remove();
@@ -39,6 +39,7 @@ export function layout(source,id='',slug=''){
   actions.insertAdjacentHTML('afterbegin','<button class="lang-toggle" data-login>로그인</button>');
   if(!id)actions.insertAdjacentHTML('afterbegin','<small id="quotes-asof"></small>');
   body.insertAdjacentHTML('beforeend','<p class="public-note">출처 · 금융위원회 <a href="https://www.data.go.kr/data/15094808/openapi.do">주식시세정보</a> 및 <a href="https://www.data.go.kr/data/15094807/openapi.do">지수시세정보</a> (한국거래소 제공) · 공공누리 제1유형 · Investing Map 가공</p>');
+  if(id)d.querySelector('#valuation-hint').insertAdjacentHTML('afterend','<p class="public-note">출처 · <a href="https://opendart.fss.or.kr/disclosureinfo/fnltt/dwld/main.do">금융감독원 전자공시 사업보고서</a> · 연결 우선, 없으면 별도 · PER = 종가 ÷ 기본주당이익 · 추정 PBR = 보통주 시가총액 ÷ 지배주주 자본(별도는 자본총계) · 주식분할과 우선주 등으로 거래소 수치와 다를 수 있습니다. 분모가 0 이하이거나 자료가 없으면 미표시합니다.</p>');
   const title=d.title.replace(/[<>&]/g,'');
   const html=`<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title}</title>
   ${styles}<style>.public-note{margin:12px 3%;font-size:13px;color:var(--text-muted,#90a1b4)}.public-note a{color:inherit}
@@ -64,6 +65,7 @@ export function buildLayouts(repo,out){
     write(slug+'.txt',shell.html);
     catalog[id]={meta:{ko,en,shortKo,shortEn,icon,map},companies:sector.companies.map(({ticker,nameEn})=>({ticker,nameEn,info:shell.meta[ticker]}))};
   }
+  const dart=JSON.parse(read('scripts/lib/public_dart.json'));
   const index=read('index.html');
   write('home.txt',layout(index).html);
   const labels=[...parseHTML(index).document.querySelectorAll("script")].find(s=>s.textContent.includes('function applyLang()')).textContent;
@@ -80,5 +82,5 @@ export function buildLayouts(repo,out){
   write('home.js',bundle(['sector_weighting','hub_dashboard','hub_range_scatter','hub_trend_chart','hub_sector_rankings','im_collapsible',...shared],
     labels.replace("imInitialLang('en')","imInitialLang('ko')")+
     "\ndocument.getElementById('theme-toggle').onclick=toggleTheme;document.getElementById('lang-toggle').onclick=toggleLang;"));
-  write('map.js',bundle([...shared,'sector_nav','map_mobile_table','map_mobile_ux','map_heatmap','turnover_radius','rs_color_scale','map_momentum','map_supply_matrix','map_volatility_candles','map_volatility','map_perfcalendar_years','map_perfcalendar','map_valuation','map_netmap'],read('js/public_industry.js')));
+  write('map.js',bundle([...shared,'sector_nav','map_mobile_table','map_mobile_ux','map_heatmap','turnover_radius','rs_color_scale','map_momentum','map_supply_matrix','map_volatility_candles','map_volatility','map_perfcalendar_years','map_perfcalendar','map_valuation','map_netmap'], 'const dart='+JSON.stringify(dart)+';\n'+read('js/public_industry.js')));
 }

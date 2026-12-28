@@ -723,7 +723,7 @@
         return { value: q.pbrTtm, fyFallback: false, live: false };
       }
       if (q.pbrFy != null && q.pbrFy > 0) {
-        return { value: q.pbrFy, fyFallback: true, live: false };
+        return { value: q.pbrFy, fyFallback: !q.fyDate, live: false };
       }
       return { value: null, fyFallback: false, live: false };
     }
@@ -837,8 +837,11 @@
     }
   }
 
+  var publicMetrics = ['perFy','pbr','cap'];
   function setState(patch) {
-    if (patch && patch.metric != null && !lastOpts?.publicSnapshot) {
+    if (patch && lastOpts?.publicSnapshot) {
+      if (publicMetrics.includes(patch.metric)) state.metric = patch.metric;
+    } else if (patch && patch.metric != null) {
       state.metric = normalizeMetric(patch.metric);
       persistMetric();
     }
@@ -899,7 +902,7 @@
 
     addSegRow(
       labels.groupMetric,
-      (opts.publicSnapshot ? ['cap'] : METRICS).map(function (m) {
+      (opts.publicSnapshot ? publicMetrics : METRICS).map(function (m) {
         return { id: m, label: metricButtonLabel(m, labels) };
       }),
       'metric',
@@ -1427,7 +1430,7 @@
         var clampDir = 0;
         // TTM/FY/PBR/배당: EPS ≤ 0 also sits in the N/A lane.
         // PER FTM / PEG use plottable only, so a TTM loss can still show a positive FTM.
-        var inNaLane = metric === 'perFtm' || metric === 'peg'
+        var inNaLane = opts.publicSnapshot || metric === 'perFtm' || metric === 'peg'
           ? !d.plottable
           : (!d.plottable || !(d.eps > 0));
         if (!inNaLane) {
@@ -1745,6 +1748,14 @@
       moveTip(ev);
       return;
     }
+    if (lastOpts?.publicSnapshot) {
+      const ratio = v => v > 0 ? v.toFixed(2)+'×' : '—';
+      el.textContent = d.name+' · '+d.chain+' · '+(q.fyDate ? q.fyDate+(q.group?' 연결':' 별도'):'공시 없음')+
+        ' · PER FY '+ratio(q.perFy)+' · 추정 PBR '+ratio(q.pbrFy)+' · RS '+(d.rs ?? '—');
+      el.style.display='block';
+      moveTip(ev);
+      return;
+    }
     var perTtmShow = d.live
       ? d.value
       : q.perTtm != null && q.perTtm > 0
@@ -1900,7 +1911,9 @@
     opts = opts || {};
     if (!opts.container) return;
     lastOpts = opts;
-    if (opts.publicSnapshot) state.metric = 'cap';
+    if (opts.publicSnapshot) {
+      if (!publicMetrics.includes(state.metric)) state.metric = 'perFy';
+    }
     else loadMetricOnce();
     injectStyles();
     renderToolbar();
