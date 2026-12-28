@@ -53,14 +53,27 @@ jobs:
           KRX_AUTH_KEY: ${{ secrets.KRX_AUTH_KEY }}
           REFRESH_HUB_SNAPSHOTS: '1'
         run: |
+          report_failure() {
+            code=$?
+            kind=$(grep -Eo 'Sector RS snapshot is incomplete|RS snapshot build failed|Incomplete history|Missing guarded close|Missing previous FY data|Missing valuation session|FY coverage below threshold|DB (read|write) [0-9]{3}|Valuation not ready|FATAL|TypeError|SyntaxError|ReferenceError|TimeoutError|fetch failed|anchor-day source guard|anchors should match|snapshot too small|volatility count too low|volatility snapshot build failed|Cannot find module|No such file' "$RUNNER_TEMP/private-run.log" | tail -1 || true)
+            echo "::error::Closing stage $stage failed ($code) - ${kind:-unclassified}"
+            exit "$code"
+          }
+          trap report_failure ERR
+          stage=build_hub_rs_snapshot
           node scripts/build_hub_rs_snapshot.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
+          stage=build_hub_return_refs
           node scripts/build_hub_return_refs.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
+          stage=build_hub_sector_returns
           node scripts/build_hub_sector_returns.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
+          stage=build_hub_volatility_snapshot
           node scripts/build_hub_volatility_snapshot.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
+          stage=build_hub_bb_score
           node scripts/build_hub_bb_score.mjs >> "$RUNNER_TEMP/private-run.log" 2>&1
 
       - name: Publish snapshots to private DB
         env:
           SITE_CHECK_TOKEN: ${{ secrets.SITE_CHECK_TOKEN }}
         run: |
+          stage=private_snapshots
           node scripts/private_snapshots.mjs refs
