@@ -23,7 +23,7 @@ jobs:
           node-version: '22'
       - run: npm ci --ignore-scripts
       - run: node --test scripts/history_recovery.test.mjs
-      - name: Reconcile listings and verified market caps for the last five published sessions
+      - name: Reconcile listings, market caps, volume, turnover and ranks for five published sessions
         id: coverage_check
         continue-on-error: ${{ github.job == 'coverage' }}
         env:

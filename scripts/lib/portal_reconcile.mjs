@@ -3,6 +3,49 @@ import {stockDay,iso} from './portal_hub.mjs';
 import {database} from './kis_market.mjs';
 import {buildSectorMcapDailyRows} from './sector_mcap_daily.mjs';
 import fs from 'node:fs';
+import {sumTurnover5dByTicker} from '../../functions/lib/hub_dashboard_core.mjs';
+
+// Keep each day's original membership and tie order, including delisted securities.
+export function turnoverRanks(ranks,history,days){
+  const updates=[];
+  for(const date of new Set(ranks.map(r=>r.trade_date))){
+    for(const metric of ['turnover','turnover5d']){
+      const original=ranks.filter(r=>r.trade_date===date&&r.metric===metric).sort((a,b)=>a.rank-b.rank);
+      if(!original.length)continue;
+      const count=metric==='turnover'?1:5;
+      const window=days.filter(d=>d<=date).slice(-count);
+      if(window.length!==count||window.at(-1)!==date)throw Error('Missing turnover sessions');
+      const sums=sumTurnover5dByTicker(history,window);
+      const next=original.map(r=>({...r,value:sums.get(r.ticker)?.sum}));
+      if(next.some(r=>!Number.isSafeInteger(r.value)||r.value<=0))throw Error('Incomplete ranked turnover');
+      next.sort((a,b)=>b.value-a.value).forEach((r,i)=>{
+        if(r.rank!==i+1||original[i].value!==r.value)updates.push({...r,rank:i+1});
+      });
+    }
+  }
+  return updates;
+}
+
+export async function syncTurnoverRanks(env,days,backup){
+  const db=database(env);
+  const dates=days.slice(4);
+  const query='hub_rank_daily?trade_date=in.('+dates.join(',')+')&metric=in.(turnover,turnover5d)&order=trade_date,metric,rank';
+  const ranks=await db.read(query);
+  if(!ranks.length)return;
+  const history=[];
+  for(const day of days){
+    const bars=await db.read('stock_price_history?trade_date=eq.'+day+'&select=ticker,trade_date,turnover_won&order=ticker');
+    if(bars.length<2000)throw Error('Short turnover history');
+    history.push(...bars);
+  }
+  const updates=turnoverRanks(ranks,history,days);
+  if(!updates.length)return;
+  if(backup)backup(ranks);
+  await db.put('hub_rank_daily',updates);
+  const saved=await db.read(query);
+  if(saved.length!==ranks.length||turnoverRanks(saved,history,days).length)throw Error('Rank readback mismatch');
+  console.log('Verified turnover ranks',updates.length);
+}
 
 export async function syncSectorCaps(env,date,rows){
   const db=database(env);
@@ -28,27 +71,55 @@ export function capChanges(existing,bars){
   });
 }
 
+export function tradingChanges(existing,bars){
+  const changes=new Map();
+  for(const row of existing){
+    const bar=bars.get(row.ticker);
+    if(!bar||bar.close!==Number(row.close))continue;
+    const {volume,turnover}=bar;
+    if(![volume,turnover].every(n=>Number.isSafeInteger(n)&&n>=0)||
+       (volume===0)!==(turnover===0))throw Error('Invalid trading totals');
+    const fields={};
+    if(row.volume!==volume)fields.volume=volume;
+    if(row.turnover_won!==turnover)fields.turnover_won=turnover;
+    if(Object.keys(fields).length)changes.set(row.ticker,fields);
+  }
+  return changes;
+}
+
 export async function reconcile(env,date,raw,backup){
   const existing=await readSession(env,date);
   const {inserts,matched}=planSession(date,existing,raw);
   const bars=stockDay(raw,date);
+  const pending=tradingChanges(existing,bars);
   const changes=capChanges(existing,bars);
+  for(const {ticker,cap} of changes)pending.set(ticker,{...pending.get(ticker),mcap_won:cap});
   if(existing.length<2000||matched<existing.length*.70||inserts.length>50||
     existing.filter(r=>bars.get(r.ticker)?.close===Number(r.close)).length<.995*existing.length)
     throw Error('Untrusted session');
-  if(!changes.length&&!inserts.length)return syncSectorCaps(env,date,existing);
-  console.log(date,'inserts',inserts.length,'caps',changes.length);
+  if(!pending.size&&!inserts.length)return syncSectorCaps(env,date,existing);
+  console.log(date,'inserts',inserts.length,'caps',changes.length,'updated stocks',pending.size);
   if(backup)backup(existing);
   const headers={'Content-Type':'application/json'};
   if(inserts.length)await historyRequest(env,'on_conflict=ticker,trade_date',{method:'POST',
     headers:{...headers,Prefer:'resolution=ignore-duplicates'},body:JSON.stringify(inserts)});
-  await patchCaps(env,iso(date),changes);
+  const queue=existing.filter(r=>pending.has(r.ticker));
+  const filter=v=>v==null?'is.null':'eq.'+v;
+  let index=0;
+  await Promise.all(Array.from({length:6},async()=>{
+    while(index<queue.length){
+      const r=queue[index++],fields=pending.get(r.ticker);
+      const guard=Object.keys(fields).map(k=>'&'+k+'='+filter(r[k])).join('');
+      await historyRequest(env,'trade_date=eq.'+iso(date)+'&ticker=eq.'+encodeURIComponent(r.ticker)+
+        '&close=eq.'+r.close+guard,{method:'PATCH',headers,body:JSON.stringify(fields)});
+    }
+  }));
   const after=await readSession(env,date);
   const saved=new Map(after.map(r=>[r.ticker,r]));
-  const changed=new Map(changes.map(c=>[c.ticker,c.cap]));
   for(const r of [...existing,...inserts]){
     const row=saved.get(r.ticker);
-    if(!row||Object.keys(r).some(k=>row[k]!==((k==='mcap_won'?changed.get(r.ticker):undefined)??r[k])))
+    const expected={...r,...pending.get(r.ticker)};
+    if(!row||Object.keys(expected).some(k=>row[k]!==expected[k]))
       throw Error('Reconciliation readback mismatch');
   }
   console.log(date,'verified',after.length);

@@ -1,7 +1,28 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {planSession,repairSession} from './lib/history_recovery.mjs';
-import {capChanges} from './lib/portal_reconcile.mjs';
+import {capChanges,tradingChanges,turnoverRanks} from './lib/portal_reconcile.mjs';
+test('rebuild only the original turnover rank universe using the five trading days',()=>{
+  const days=['01','02','03','04','07'].map(d=>'2026-09-'+d);
+  const history=days.flatMap(trade_date=>['000001','000002','000003'].map((ticker,i)=>({ticker,trade_date,turnover_won:i+1})));
+  const old=['000001','000002'].map((ticker,i)=>({ticker,trade_date:days.at(-1),metric:'turnover5d',rank:i+1,value:9-i}));
+  const fixed=turnoverRanks(old,history,days);
+  assert.deepEqual(fixed.map(r=>[r.ticker,r.value,r.rank]),[['000002',10,1],['000001',5,2]]);
+  assert.deepEqual(turnoverRanks(fixed,history,days),[]);
+  assert.throws(()=>turnoverRanks(old,[],days),/Incomplete/);
+});
+test('replace partial session volume and rounded turnover only on the same close',()=>{
+  const row={ticker:'0271H0',close:1000,volume:950,turnover_won:1000000};
+  const bars=new Map([[row.ticker,{close:1000,volume:1001,turnover:1001000}]]);
+  const fields=tradingChanges([row],bars).get(row.ticker);
+  assert.deepEqual(fields,{volume:1001,turnover_won:1001000});
+  assert.equal(tradingChanges([{...row,...fields},{...row,close:995}],bars).size,0);
+  assert.deepEqual(tradingChanges([{...row,volume:1001}],bars).get(row.ticker),{turnover_won:1001000});
+  bars.get(row.ticker).turnover=0;
+  assert.throws(()=>tradingChanges([row],bars),/Invalid trading totals/);
+  bars.get(row.ticker).volume=0;
+  assert.deepEqual(tradingChanges([row],bars).get(row.ticker),{volume:0,turnover_won:0});
+});
 test('only correct verified same-close caps and ignore unrelated symbols',()=>{
   const bars=new Map([['0271H0',{close:10,shares:50,cap:500}]]);
   const row={ticker:'0271H0',close:10,mcap_won:400};

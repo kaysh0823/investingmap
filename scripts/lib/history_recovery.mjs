@@ -48,6 +48,7 @@ export function planSession(date,existing,raw){
     const bar=bars.get(code);
     if(!bar)continue;
     const {close,cap,high,low,turnover}=bar;
+    if([row.trqu,row.trPrc].some(v=>v==null||String(v).trim()===''))throw Error('Missing trading totals');
     const open=Number(row.mkp),volume=Number(row.trqu);
     if(![open,high,low,volume,turnover].every(x=>Number.isSafeInteger(x)&&x>=0)||
        (turnover>0&&!volume)||((open||high||low)&&(!open||!low||high<low)))throw Error('Invalid daily bar '+code);
