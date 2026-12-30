@@ -1,8 +1,8 @@
 name: Publish public portal charts
 on:
   schedule:
-    # Business days after 13:00 KST. A second check covers late publication.
-    - cron: '27 4,7 * * 1-5'
+    # Multiple independent runners, including next-morning catch-up.
+    - cron: '27 0,4,7,11 * * 1-5'
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,12 +21,12 @@ jobs:
           node-version: '22'
       - run: npm ci --ignore-scripts
       - run: node --test scripts/history_recovery.test.mjs
-      - name: Check every stock and turnover in the last five published sessions
+      - name: Reconcile listings and verified market caps for the last five published sessions
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: node scripts/check_portal_history.mjs
+        run: node scripts/check_portal_history.mjs --repair
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -44,4 +44,10 @@ jobs:
           SITE_CHECK_TOKEN: ${{ secrets.SITE_CHECK_TOKEN }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: node scripts/sync_public_hub.mjs --publish ${{ github.event_name == 'workflow_dispatch' && '--refresh' || '' }}
+        run: |
+          for delay in 0 60 180; do
+            sleep "$delay"
+            if node scripts/sync_public_hub.mjs --publish ${{ github.event_name == 'workflow_dispatch' && '--refresh' || '' }}; then exit 0; fi
+            echo "::warning::Public refresh failed, retaining the last verified snapshot"
+          done
+          exit 1

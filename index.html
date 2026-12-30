@@ -158,6 +158,29 @@
       white-space: nowrap
     }
 
+    @media (max-width: 820px) {
+      .site-header .hub-topbar {
+        display: grid;
+        grid-template-columns: minmax(0,1fr) auto auto auto;
+        gap: 8px 5px;
+      }
+      .hub-topbar .header-actions { display: contents }
+      .hub-topbar .hub-brand { gap: 6px; overflow: hidden }
+      .hub-topbar .hub-brand-name { overflow: hidden; text-overflow: ellipsis }
+      .hub-topbar .hub-brand-mark { width: 22px; height: 22px }
+      .hub-topbar .lang-toggle, .hub-topbar .theme-toggle { padding: 7px 9px; white-space: nowrap }
+      .hub-topbar .im-gs-wrap {
+        grid-row: 2; grid-column: 1 / -1; min-width: 0; max-width: none; margin: 0;
+      }
+      .hub-topbar:has(#quotes-asof) .im-gs-wrap { margin-right: 154px }
+      .hub-topbar #quotes-asof { grid-row: 2; grid-column: 1 / -1; justify-self: end; max-width: 150px; text-align: right }
+      .hub-topbar .im-gs-input { box-sizing: border-box; width: 100% }
+    }
+
+    @media (max-width: 370px) {
+      .hub-topbar #lang-toggle .flag { display: none }
+      .hub-topbar .hub-brand-name { font-size: 12px }
+    }
     .hub-hero {
       padding: 22px 28px 0
     }

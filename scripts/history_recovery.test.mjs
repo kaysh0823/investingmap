@@ -1,6 +1,15 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {planSession,repairSession} from './lib/history_recovery.mjs';
+import {capChanges} from './lib/portal_reconcile.mjs';
+test('only correct verified same-close caps and ignore unrelated symbols',()=>{
+  const bars=new Map([['0271H0',{close:10,shares:50,cap:500}]]);
+  const row={ticker:'0271H0',close:10,mcap_won:400};
+  assert.deepEqual(capChanges([row],bars),[{ticker:'0271H0',close:10,old:400,cap:500}]);
+  assert.deepEqual(capChanges([{...row,close:9},{...row,mcap_won:500},{...row,ticker:'000000'}],bars),[]);
+  bars.get(row.ticker).shares=49;
+  assert.throws(()=>capChanges([row],bars),/Invalid market cap/);
+});
 const d='20260630';
 const raw=Array.from({length:2000},(_,i)=>({
   basDt:d,srtnCd:['005930','00001A'][i]||String(i).padStart(6,'0'),

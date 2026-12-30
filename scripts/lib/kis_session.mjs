@@ -36,7 +36,8 @@ export async function sessionBars(env,api,date,tickers,live,slot) {
       continue;
     }
     if(early){
-      const shares=Math.round(old.mcap_won/old.close);
+      const anchor=stored?.source?.startsWith('kis_')?stored:old;
+      const shares=Math.round(anchor.mcap_won/anchor.close);
       if(!(shares>0))continue;
       result.set(t,{...q,mcap_won:shares*q.close,source:'kis_close'});
     }else if(stored?.source?.startsWith('kis_')){

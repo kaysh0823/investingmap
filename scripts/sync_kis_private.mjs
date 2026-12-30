@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import { kstYmdDash, kstDateParts } from '../functions/lib/krx_session.mjs';
 import { client, database, flowRows, number } from './lib/kis_market.mjs';
+import {applyListedShares} from './lib/portal_reconcile.mjs';
 
 const mode=process.argv[2];
 const db=database(process.env);
@@ -67,6 +68,7 @@ if(mode==='valuation'){
   const active=bars.filter(b=>mode==='foreign'?!saved.has(b.ticker):b.volume>0);
   if(mode==='foreign' && !active.length){console.log('Foreign coverage complete',saved.size);process.exit(0)}
   let written=0;
+  const listed=new Map();
   for(const {ticker} of active){
     if(mode==='foreign' && kstYmdDash()!==date)throw Error('Collection crossed midnight');
     if(mode==='flow'){
@@ -76,10 +78,13 @@ if(mode==='valuation'){
     }else{
       const q=await api.detail(ticker);
       const shares=number(q?.lstn_stcn),held=number(q?.frgn_hldn_qty);
+      if(Number.isSafeInteger(shares)&&shares>0)listed.set(ticker,shares);
       if(!(shares>0)||held==null||held<0||held>shares){missing++;continue}
       rows.push({ticker,trade_date:date,hold_ratio:round(100*held/shares)});
       if(rows.length===100){
         if(kstYmdDash()!==date)throw Error('Collection crossed midnight');
+        await applyListedShares(process.env,date,bars,listed);
+        listed.clear();
         await db.put('stock_foreign_ratio',rows,true);
         written+=rows.length;
         rows.length=0;
@@ -88,6 +93,7 @@ if(mode==='valuation'){
     }
   }
   if((mode==='foreign' && kstYmdDash()!==date) || (mode==='flow' && missing>active.length*.02))throw Error('Date or coverage guard: missing '+missing);
+  if(mode==='foreign')await applyListedShares(process.env,date,bars,listed);
   await db.put(mode==='foreign'?'stock_foreign_ratio':'stock_investor_net',rows,true);
   if(mode==='foreign'){
     const confirmed=await covered();
