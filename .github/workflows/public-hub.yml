@@ -13,8 +13,10 @@ jobs:
   coverage:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
+    timeout-minutes: 15
+    outputs:
+      result: ${{ steps.coverage_check.outcome }}
+    steps: &coverage_steps
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -22,16 +24,26 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node --test scripts/history_recovery.test.mjs
       - name: Reconcile listings and verified market caps for the last five published sessions
+        id: coverage_check
+        continue-on-error: ${{ github.job == 'coverage' }}
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
         run: node scripts/check_portal_history.mjs --repair
+  coverage_retry:
+    needs: coverage
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.coverage.outputs.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps: *coverage_steps
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    steps:
+    outputs:
+      result: ${{ steps.refresh.outcome }}
+    steps: &publish_steps
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
@@ -39,6 +51,8 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: node --test scripts/verify_public_hub.test.mjs
       - name: Compare public daily data against stored history and publish only portal charts
+        id: refresh
+        continue-on-error: ${{ github.job == 'publish' }}
         env:
           DATA_GO_KR_KEY: ${{ secrets.DATA_GO_KR_KEY }}
           SITE_CHECK_TOKEN: ${{ secrets.SITE_CHECK_TOKEN }}
@@ -51,3 +65,9 @@ jobs:
             echo "::warning::Public refresh failed, retaining the last verified snapshot"
           done
           exit 1
+  publish_retry:
+    needs: publish
+    if: ${{ !cancelled() && github.ref == 'refs/heads/main' && needs.publish.outputs.result != 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps: *publish_steps
