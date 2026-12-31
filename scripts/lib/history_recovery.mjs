@@ -1,5 +1,6 @@
 import {setTimeout as sleep} from 'node:timers/promises';
 import {stockDay,iso} from './portal_hub.mjs';
+import {normalizeKrxCode} from '../../functions/lib/krx_code.mjs';
 
 export async function historyRequest(env,query,options={}){
   const key=env.SUPABASE_SERVICE_ROLE_KEY;
@@ -44,7 +45,7 @@ export function planSession(date,existing,raw){
   const inserts=[],updates=[],conflicts=[],extras=[],reasons={};
   let matched=0;
   for(const row of raw){
-    const code=String(row.srtnCd).replace(/^A(?=.{6}$)/,'').padStart(6,'0');
+    const code=normalizeKrxCode(row.srtnCd);
     const bar=bars.get(code);
     if(!bar)continue;
     const {close,cap,high,low,turnover}=bar;

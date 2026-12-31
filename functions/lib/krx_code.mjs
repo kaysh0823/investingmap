@@ -8,12 +8,10 @@
  * @returns {string|null} uppercase 6-char code, or null if unusable
  */
 export function normalizeKrxCode(raw) {
-  const s = String(raw || '').replace(/"/g, '').trim().toUpperCase();
+  const s = String(raw ?? '').trim().replace(/^"([^"]+)"$/, '$1').trim().toUpperCase();
   if (!s) return null;
   if (/^[0-9A-Z]{6}$/.test(s)) return s; // keep 0015G0, 00088K, …
   if (/^[0-9]{1,6}$/.test(s)) return s.padStart(6, '0'); // pure digits only
-  const alnum = s.replace(/[^0-9A-Z]/g, '');
-  if (alnum.length === 6) return alnum;
-  console.warn(`[normalizeKrxCode] dropped non-6 code: raw=${JSON.stringify(raw)}`);
+  if (/^A[0-9A-Z]{6}$/.test(s)) return s.slice(1);
   return null;
 }

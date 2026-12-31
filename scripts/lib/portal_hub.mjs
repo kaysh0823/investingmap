@@ -4,6 +4,7 @@ import {aggregateSectorReturns} from '../../functions/lib/returns_core.mjs';
 
 import {loadListedShareMeta3557} from '../../lib/krx_data_sources.mjs';
 import {fileURLToPath} from 'node:url';
+import {normalizeKrxCode} from '../../functions/lib/krx_code.mjs';
 
 export const endpoints = {
   stock:'GetStockSecuritiesInfoService_V3/getStockPriceInfo_V3',
@@ -17,10 +18,10 @@ export function stockDay(rows,date) {
   for(const r of rows) {
     if(String(r.basDt)!==date) throw Error('Unexpected stock date');
     if(!['KOSPI','KOSDAQ','KONEX'].includes(r.mrktCtg)) continue;
-    const code=String(r.srtnCd).replace(/^A(?=.{6}$)/,'').padStart(6,'0');
+    const code=normalizeKrxCode(r.srtnCd);
     const [close,high,low,cap,shares,turnover,vs] =
       [r.clpr,r.hipr,r.lopr,r.mrktTotAmt,r.lstgStCnt,r.trPrc,r.vs].map(num);
-    if(!/^[0-9A-Z]{6}$/.test(code)||day.has(code)) throw Error('Invalid stock code');
+    if(!code||day.has(code)) throw Error('Invalid stock code');
     if(!(close>0&&shares>0&&cap>0)) continue;
     if(!Number.isSafeInteger(cap)||cap!==close*shares) throw Error('Market cap mismatch');
     day.set(code,{market:r.mrktCtg,volume:num(r.trqu),open:num(r.mkp),close,high,low,cap,shares,turnover,prev:close-vs,name:String(r.itmsNm)});

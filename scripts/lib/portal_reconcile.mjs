@@ -1,5 +1,6 @@
 import {historyRequest,readSession,planSession} from './history_recovery.mjs';
 import {stockDay,iso} from './portal_hub.mjs';
+import {legacyAliases} from './legacy_aliases.mjs';
 import {database} from './kis_market.mjs';
 import {buildSectorMcapDailyRows} from './sector_mcap_daily.mjs';
 import fs from 'node:fs';
@@ -91,6 +92,8 @@ export async function reconcile(env,date,raw,backup){
   const existing=await readSession(env,date);
   const {inserts,matched}=planSession(date,existing,raw);
   const bars=stockDay(raw,date);
+  const aliases=legacyAliases(bars);
+  if(existing.some(r=>aliases.has(r.ticker)))throw Error('Unexpected legacy numeric ticker');
   const pending=tradingChanges(existing,bars);
   const changes=capChanges(existing,bars);
   for(const {ticker,cap} of changes)pending.set(ticker,{...pending.get(ticker),mcap_won:cap});

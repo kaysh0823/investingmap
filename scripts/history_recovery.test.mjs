@@ -1,5 +1,33 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {normalizeKrxCode} from '../functions/lib/krx_code.mjs';
+import {normalizeTicker} from '../functions/lib/hub_dashboard_core.mjs';
+import {legacyAliases,verifiedAliases} from './lib/legacy_aliases.mjs';
+import {saveSession} from './lib/kis_session.mjs';
+test('KRX, hub and KIS preserve distinct stock identifiers',async()=>{
+  for(const normalize of [normalizeKrxCode,normalizeTicker]){
+    assert.equal(normalize('00088K'),'00088K');
+    assert.equal(normalize('A0001a0'),'0001A0');
+    assert.equal(normalize('A00010'),'A00010');
+    assert.equal(normalize('150'),'000150');
+    assert.equal(normalize('0015G0'),'0015G0');
+    for(const malformed of ['0001-A0','0123456','001G0','0015G0X'])assert.equal(normalize(malformed),null);
+  }
+  await assert.rejects(saveSession({},new Map([['001G0',{}]]),'2026-09-16'),/Invalid KIS history ticker/);
+});
+test('legacy aliases need an exact surviving official bar and a unique share count and OHL',()=>{
+  const bar={open:11,high:12,low:10,close:12,shares:100,cap:1200,volume:50,turnover:550};
+  const real={ticker:'0011A0',trade_date:'2026-09-16',...bar,mcap_won:1200,turnover_won:550};
+  const old={...real,ticker:'000110',close:11,mcap_won:1100,volume:45};
+  const bars=new Map([[real.ticker,bar],['0011T0',{...bar,shares:120}]]);
+  assert.equal(verifiedAliases([real,old],bars).length,1);
+  assert.equal(verifiedAliases([old],bars).length,0);
+  assert.equal(verifiedAliases([{...real,volume:49},old],bars).length,0);
+  bars.set('0011T0',bar);
+  assert.equal(verifiedAliases([real,old],bars).length,0);
+  bars.set(old.ticker,bar);
+  assert.equal(legacyAliases(bars).size,0);
+});
 import {planSession,repairSession} from './lib/history_recovery.mjs';
 import {capChanges,tradingChanges,turnoverRanks} from './lib/portal_reconcile.mjs';
 test('rebuild only the original turnover rank universe using the five trading days',()=>{

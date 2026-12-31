@@ -1,4 +1,5 @@
 import { privateAsset } from './private_assets.mjs';
+import { normalizeKrxCode } from './krx_code.mjs';
 /**
  * Hub dashboard aggregation: sector mcap-weighted 1Y return + top-10 price position.
  */
@@ -22,14 +23,7 @@ export const HUB_TOP_N = 20;
 const QUOTE_CONCURRENCY = 24;
 
 export function normalizeTicker(ticker) {
-  if (ticker == null || ticker === '') return null;
-  const s = String(ticker).trim().toUpperCase();
-  if (/^[0-9A-Z]{6}$/.test(s)) return s;
-  const alnum = s.replace(/[^0-9A-Z]/g, '');
-  if (alnum.length > 6) return alnum.slice(0, 6);
-  if (/^[0-9]+$/.test(alnum)) return alnum.padStart(6, '0');
-  if (alnum.length === 6) return alnum;
-  return null;
+  return normalizeKrxCode(ticker);
 }
 
 /** Sum mcap once per ticker (dedupe cross-listed names for hub weight denominator). */

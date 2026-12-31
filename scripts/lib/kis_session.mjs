@@ -97,6 +97,7 @@ export function overlayQuotes(quotes,bars,live,date){
 export async function saveSession(env,bars,date){
   const rows=[],byCode=new Map();
   for(const [ticker,b] of bars){
+    if(typeof ticker!=='string'||!/^[0-9A-Z]{6}$/.test(ticker))throw Error('Invalid KIS history ticker');
     const {open,high,low,close,volume,turnover_won,mcap_won,source}=b;
     rows.push({ticker,trade_date:date,open,high,low,close,volume,turnover_won,mcap_won,source});
     byCode.set(ticker,dailyOhlcFieldsToKrxRow({...b,list_shrs:Math.round(mcap_won/close)}));

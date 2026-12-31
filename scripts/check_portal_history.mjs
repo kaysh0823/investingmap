@@ -1,6 +1,7 @@
 import {query} from './lib/portal_api.mjs';
 import {reconcile,capChanges,tradingChanges,syncTurnoverRanks} from './lib/portal_reconcile.mjs';
 import {iso,stockDay} from './lib/portal_hub.mjs';
+import {verifiedAliases} from './lib/legacy_aliases.mjs';
 import {readSession,planSession} from './lib/history_recovery.mjs';
 
 let stage='index';
@@ -19,8 +20,9 @@ async function check(){
     const {inserts,updates,conflicts,extras}=planSession(date,existing,raw);
     const missing=existing.filter(r=>r.turnover_won==null).length;
     const bars=stockDay(raw,date);
+    const duplicateCodes=verifiedAliases(existing,bars).length;
     const totals=[...tradingChanges(existing,bars).values()];
-    console.log(date,{missingStocks:inserts.length,unmatched:extras.length,missingTurnover:missing,
+    console.log(date,{missingStocks:inserts.length,unmatched:extras.length,duplicateCodes,missingTurnover:missing,
       volumeDiff:totals.filter(r=>'volume' in r).length,turnoverDiff:totals.filter(r=>'turnover_won' in r).length,
       fillable:updates.length,conflicts:conflicts.length});
     if(extras.length||inserts.length||missing||conflicts.length||capChanges(existing,bars).length||totals.length)process.exitCode=1;
@@ -30,6 +32,7 @@ async function check(){
 }
 check().catch(e=>{
   const code=String(e.cause?.code||'');
-  console.error('History coverage check failed',stage,/^[A-Z_0-9]{2,40}$/.test(code)?code:'');
+  const reason=e.message==='Unexpected legacy numeric ticker'?'legacy numeric ticker':code;
+  console.error('History coverage check failed',stage,/^[A-Za-z_0-9 ]{2,40}$/.test(reason)?reason:'');
   process.exitCode=1;
 });
