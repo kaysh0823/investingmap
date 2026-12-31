@@ -2,6 +2,7 @@
  * Shared Supabase helpers for stock_foreign_ratio sync/backfill.
  */
 import fs from 'fs';
+import {investorRows} from './investor_keys.mjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { tradingDates, recentDateCandidates } from '../../functions/lib/krx_yoy.mjs';
@@ -34,28 +35,8 @@ export function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** Dedupe by ticker before upsert (last row wins). */
-export function dedupeForeignRatioByTicker(rows, label = '') {
-  if (!rows.length) return rows;
-  const byTicker = new Map();
-  const dupTickers = [];
-
-  for (const r of rows) {
-    if (byTicker.has(r.ticker) && !dupTickers.includes(r.ticker)) {
-      dupTickers.push(r.ticker);
-    }
-    byTicker.set(r.ticker, r);
-  }
-
-  if (dupTickers.length) {
-    const sample = dupTickers.slice(0, 8).join(', ');
-    const more = dupTickers.length > 8 ? ` +${dupTickers.length - 8} more` : '';
-    console.warn(
-      `  foreign_ratio duplicate tickers${label ? ` ${label}` : ''}: ${dupTickers.length} (${sample}${more})`,
-    );
-  }
-
-  return [...byTicker.values()];
+export function dedupeForeignRatioByTicker(rows) {
+  return investorRows(rows,'hold_ratio');
 }
 
 export async function resolveLatestForeignRatioYmd(env, now = new Date()) {
@@ -88,6 +69,7 @@ export async function upsertForeignRatioBatch(rows, supabaseUrl, serviceKey, att
 }
 
 export async function upsertForeignRatioRows(rows, supabaseUrl, serviceKey) {
+  rows=dedupeForeignRatioByTicker(rows);
   let upserted = 0;
   let failed = 0;
   for (let i = 0; i < rows.length; i += UPSERT_BATCH) {

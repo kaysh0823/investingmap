@@ -2,6 +2,7 @@
  * Shared Supabase helpers for stock_investor_net sync/backfill.
  */
 import fs from 'fs';
+import {investorRows} from './investor_keys.mjs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { tradingDates, recentDateCandidates } from '../../functions/lib/krx_yoy.mjs';
@@ -38,42 +39,8 @@ export function sleep(ms) {
   return new Promise((r) => setTimeout(r, ms));
 }
 
-/** Dedupe by ticker before upsert (last row wins). Warn on duplicate/conflicting net_val. */
-export function dedupeInvestorNetByTicker(rows, label = '') {
-  if (!rows.length) return rows;
-  const byTicker = new Map();
-  const dupTickers = [];
-  const conflicts = [];
-
-  for (const r of rows) {
-    const prev = byTicker.get(r.ticker);
-    if (prev) {
-      if (!dupTickers.includes(r.ticker)) dupTickers.push(r.ticker);
-      if (prev.net_val !== r.net_val) {
-        conflicts.push({ ticker: r.ticker, prev: prev.net_val, next: r.net_val });
-      }
-    }
-    byTicker.set(r.ticker, r);
-  }
-
-  if (dupTickers.length) {
-    const sample = dupTickers.slice(0, 8).join(', ');
-    const more = dupTickers.length > 8 ? ` +${dupTickers.length - 8} more` : '';
-    console.warn(
-      `  investor_net duplicate tickers${label ? ` ${label}` : ''}: ${dupTickers.length} (${sample}${more})`,
-    );
-  }
-  for (const c of conflicts.slice(0, 5)) {
-    console.warn(
-      `  investor_net dup net_val mismatch${label ? ` ${label}` : ''} ${c.ticker}: ` +
-        `${c.prev} vs ${c.next} (keeping last)`,
-    );
-  }
-  if (conflicts.length > 5) {
-    console.warn(`  investor_net dup net_val mismatches${label ? ` ${label}` : ''}: +${conflicts.length - 5} more`);
-  }
-
-  return [...byTicker.values()];
+export function dedupeInvestorNetByTicker(rows) {
+  return investorRows(rows,'net_val');
 }
 
 export async function resolveLatestTradeYmd(env, now = new Date()) {
@@ -106,6 +73,7 @@ export async function upsertInvestorNetBatch(rows, supabaseUrl, serviceKey, atte
 }
 
 export async function upsertInvestorNetRows(rows, supabaseUrl, serviceKey) {
+  rows=dedupeInvestorNetByTicker(rows);
   let upserted = 0;
   let failed = 0;
   for (let i = 0; i < rows.length; i += UPSERT_BATCH) {

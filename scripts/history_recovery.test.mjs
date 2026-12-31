@@ -4,6 +4,34 @@ import {normalizeKrxCode} from '../functions/lib/krx_code.mjs';
 import {normalizeTicker} from '../functions/lib/hub_dashboard_core.mjs';
 import {legacyAliases,verifiedAliases} from './lib/legacy_aliases.mjs';
 import {saveSession} from './lib/kis_session.mjs';
+import {investorRows,checkInvestorKeys} from './lib/investor_keys.mjs';
+import {dedupeInvestorNetByTicker} from './lib/investor_net_supabase.mjs';
+import {dedupeForeignRatioByTicker} from './lib/foreign_ratio_supabase.mjs';
+test('KRX imports reject conflicting observations instead of overwriting the first value',()=>{
+  for(const [dedupe,field] of [[dedupeInvestorNetByTicker,'net_val'],[dedupeForeignRatioByTicker,'hold_ratio']]){
+    const row={trade_date:'2026-09-14',ticker:'000680',[field]:0};
+    assert.equal(dedupe([row,{...row,ticker:'00680K'}]).length,2);
+    assert.throws(()=>dedupe([row,{...row,[field]:1}]),/Conflicting investor/);
+  }
+});
+test('investor keys keep letters, dates and types and reject conflicting duplicates',()=>{
+  const row={trade_date:'2026-09-15',ticker:'33626K',invst_tp_cd:'9000',net_val:0};
+  assert.equal(investorRows([row,row,{...row,ticker:'33626L'},{...row,invst_tp_cd:'3000'},
+    {...row,trade_date:'2026-09-14'}],'net_val').length,4);
+  assert.throws(()=>investorRows([row,{...row,net_val:10}],'net_val'),/Conflicting/);
+  assert.throws(()=>investorRows([{...row,ticker:'33626'}],'net_val'),/Invalid/);
+  assert.throws(()=>investorRows([{...row,hold_ratio:0},{...row,hold_ratio:1}],'hold_ratio'),/Conflicting/);
+});
+test('daily investor audit distinguishes numeric listings from phantom codes',async()=>{
+  const bars=new Map([['33626K',{}],['33626L',{}],['0015G0',{}],['000150',{}]]);
+  for(const table of ['stock_foreign_ratio','stock_investor_net']){
+    const db={read:async q=>{
+      assert.match(q,/in\.\(033626\)/);
+      return q.startsWith(table)?[{ticker:'033626'}]:[];
+    }};
+    await assert.rejects(checkInvestorKeys(db,'2026-09-15',bars),/legacy investor/);
+  }
+});
 test('KRX, hub and KIS preserve distinct stock identifiers',async()=>{
   for(const normalize of [normalizeKrxCode,normalizeTicker]){
     assert.equal(normalize('00088K'),'00088K');

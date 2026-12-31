@@ -1,4 +1,5 @@
 import { tokenProvider } from './kis_token.mjs';
+import {investorRows} from './investor_keys.mjs';
 import { KIS_BASE_URL } from '../../functions/lib/kis_credit_balance.mjs';
 import { setTimeout as wait } from 'node:timers/promises';
 import { kstYmd } from '../../functions/lib/krx_session.mjs';
@@ -127,6 +128,8 @@ export function database(env) {
       }
     },
     async put(table,rows,ignore=false){
+      if(table==='stock_foreign_ratio')rows=investorRows(rows,'hold_ratio');
+      if(table==='stock_investor_net')rows=investorRows(rows,'net_val');
       for(let i=0;i<rows.length;i+=400){
         const r=await fetch(base+table,{method:'POST',headers:{...headers,'Content-Type':'application/json',
           Prefer:'resolution='+(ignore?'ignore':'merge')+'-duplicates'},body:JSON.stringify(rows.slice(i,i+400))});
