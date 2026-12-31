@@ -4,7 +4,15 @@ import {normalizeKrxCode} from '../functions/lib/krx_code.mjs';
 import {normalizeTicker} from '../functions/lib/hub_dashboard_core.mjs';
 import {legacyAliases,verifiedAliases} from './lib/legacy_aliases.mjs';
 import {saveSession} from './lib/kis_session.mjs';
-import {investorRows,checkInvestorKeys} from './lib/investor_keys.mjs';
+import {investorRows,checkInvestorKeys,pendingFlows} from './lib/investor_keys.mjs';
+test('resume flow imports per ticker and investor type, including zero amounts',()=>{
+  const bars=['33626K','33626L','033626'].map((ticker,i)=>({ticker,volume:i===2?0:1}));
+  const saved=['3000','9000'].map(invst_tp_cd=>({ticker:'33626K',invst_tp_cd,net_val:0}));
+  saved.push({ticker:'33626L',invst_tp_cd:'3000',net_val:1});
+  assert.deepEqual(pendingFlows(bars,saved,['3000','9000']),[bars[1]]);
+  saved.push({ticker:'33626L',invst_tp_cd:'9000',net_val:0});
+  assert.deepEqual(pendingFlows(bars,saved,['3000','9000']),[]);
+});
 import {dedupeInvestorNetByTicker} from './lib/investor_net_supabase.mjs';
 import {dedupeForeignRatioByTicker} from './lib/foreign_ratio_supabase.mjs';
 test('KRX imports reject conflicting observations instead of overwriting the first value',()=>{

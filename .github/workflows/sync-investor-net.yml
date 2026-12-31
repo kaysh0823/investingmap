@@ -18,7 +18,7 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    timeout-minutes: 180
 
     steps:
       - name: Checkout
@@ -44,7 +44,12 @@ jobs:
           NODE_OPTIONS: '--import=./scripts/kis-observe.mjs'
           KIS_APP_KEY: ${{ secrets.KIS_APP_KEY }}
           KIS_APP_SECRET: ${{ secrets.KIS_APP_SECRET }}
-        run: node scripts/sync_kis_private.mjs flow
+        run: |
+          for delay in 0 90; do
+            sleep "$delay"
+            if node scripts/sync_kis_private.mjs flow; then exit 0; fi
+          done
+          exit 1
 
       # 신용잔고율 (KIS daily-credit-balance, T+2). Re-fetches the last 30 sessions
       # per ticker, so a missed day self-heals on the next run.

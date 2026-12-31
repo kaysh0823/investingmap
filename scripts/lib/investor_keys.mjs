@@ -1,5 +1,10 @@
 import {legacyAliases} from './legacy_aliases.mjs';
 
+export function pendingFlows(bars,rows,types){
+  const saved=new Set(rows.filter(r=>r.net_val!=null).map(r=>r.ticker+'/'+r.invst_tp_cd));
+  return bars.filter(b=>b.volume>0&&types.some(t=>!saved.has(b.ticker+'/'+t)));
+}
+
 // Reject ambiguous deliveries before any batch is sent to Supabase.
 export function investorRows(rows,field){
   const byKey=new Map();

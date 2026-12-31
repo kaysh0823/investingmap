@@ -1,6 +1,7 @@
 import {readFileSync} from 'node:fs';
 import { kstYmdDash, kstDateParts } from '../functions/lib/krx_session.mjs';
-import { client, database, flowRows, number } from './lib/kis_market.mjs';
+import { client, database, flowRows, number, topics } from './lib/kis_market.mjs';
+import {pendingFlows} from './lib/investor_keys.mjs';
 import {applyListedShares} from './lib/portal_reconcile.mjs';
 
 const mode=process.argv[2];
@@ -54,19 +55,18 @@ if(mode==='valuation'){
   await db.put('stock_valuation_daily',rows.filter(x=>!locked.has(x.ticker)));
   console.log('Repriced FY rows',rows.length);
 }else if(mode==='flow'||mode==='foreign'){
-  const api=client(process.env);
   const rows=[];
-  if(mode==='flow'){
-    const prior=await db.read('stock_investor_net?trade_date=eq.'+date+'&select=ticker&order=ticker,invst_tp_cd');
-    if(prior.length>bars.length*2){console.log('Dated flow already populated');process.exit(0)}
-  }
+  const pending=async()=>pendingFlows(bars,await db.read('stock_investor_net?trade_date=eq.'+date+
+    '&select=ticker,invst_tp_cd,net_val&order=ticker,invst_tp_cd'),Object.keys(topics));
   let missing=0;
   const covered=async()=>new Set((await db.read(
     'stock_foreign_ratio?trade_date=eq.'+date+'&select=ticker&hold_ratio=not.is.null&order=ticker'
   )).map(x=>x.ticker));
   const saved=mode==='foreign'?await covered():new Set();
-  const active=bars.filter(b=>mode==='foreign'?!saved.has(b.ticker):b.volume>0);
+  const active=mode==='foreign'?bars.filter(b=>!saved.has(b.ticker)):await pending();
+  if(mode==='flow'&&!active.length){console.log('Dated flow coverage complete',date);process.exit(0)}
   if(mode==='foreign' && !active.length){console.log('Foreign coverage complete',saved.size);process.exit(0)}
+  const api=client(process.env);
   let written=0;
   const listed=new Map();
   for(const {ticker} of active){
@@ -75,6 +75,12 @@ if(mode==='valuation'){
       const row=await api.flow(ticker,date);
       if(!row){missing++;continue}
       rows.push(...flowRows(row,ticker,date));
+      if(rows.length>=400){
+        await db.put('stock_investor_net',rows,true);
+        written+=rows.length;
+        rows.length=0;
+        console.log('Investor checkpoint',written);
+      }
     }else{
       const q=await api.detail(ticker);
       const shares=number(q?.lstn_stcn),held=number(q?.frgn_hldn_qty);
@@ -92,9 +98,13 @@ if(mode==='valuation'){
       }
     }
   }
-  if((mode==='foreign' && kstYmdDash()!==date) || (mode==='flow' && missing>active.length*.02))throw Error('Date or coverage guard: missing '+missing);
+  if(mode==='foreign' && kstYmdDash()!==date)throw Error('Collection crossed midnight');
   if(mode==='foreign')await applyListedShares(process.env,date,bars,listed);
   await db.put(mode==='foreign'?'stock_foreign_ratio':'stock_investor_net',rows,true);
+  if(mode==='flow'){
+    const gaps=await pending();
+    if(gaps.length)throw Error('Investor coverage incomplete: '+gaps.length);
+  }
   if(mode==='foreign'){
     const confirmed=await covered();
     const gaps=bars.filter(b=>!confirmed.has(b.ticker)).length;
